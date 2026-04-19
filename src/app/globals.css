@@ -24,3 +24,4 @@ body {
   color: var(--foreground);
   font-family: Arial, Helvetica, sans-serif;
 }
+audio.custom-audio { filter: invert(0.8) hue-rotate(180deg) grayscale(1); } 

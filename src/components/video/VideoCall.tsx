@@ -1,0 +1,410 @@
+'use client'
+
+import { useEffect, useRef, useState } from 'react'
+import { createClient } from '@/lib/supabase/client'
+import { Video, Mic, MicOff, VideoOff, PhoneOff, Phone, Loader2 } from 'lucide-react'
+import toast from 'react-hot-toast'
+
+interface VideoCallProps {
+  currentUser: { id: string, email: string }
+  partnerName: string
+}
+
+const configuration = {
+  iceServers: [
+    { urls: 'stun:stun.l.google.com:19302' },
+    { urls: 'stun:stun1.l.google.com:19302' }
+  ]
+}
+
+export default function VideoCall({ currentUser, partnerName }: VideoCallProps) {
+  const [isInCall, setIsInCall] = useState(false)
+  const [isReceivingCall, setIsReceivingCall] = useState(false)
+  const [callStatus, setCallStatus] = useState<string>('Idle')
+  const [isMicMuted, setIsMicMuted] = useState(false)
+  const [isVideoOff, setIsVideoOff] = useState(false)
+  
+  const localVideoRef = useRef<HTMLVideoElement>(null)
+  const remoteVideoRef = useRef<HTMLVideoElement>(null)
+  
+  const [localStream, setLocalStream] = useState<MediaStream | null>(null)
+  const [remoteStream, setRemoteStream] = useState<MediaStream | null>(null)
+  const localStreamRef = useRef<MediaStream | null>(null) // FIX: ref to access in event closures
+  const peerConnection = useRef<RTCPeerConnection | null>(null)
+  const [supabase] = useState(() => createClient())
+  const channelRef = useRef<any>(null)
+  const [isChannelReady, setIsChannelReady] = useState(false)
+
+  // WebRTC Signal Handling
+  useEffect(() => {
+    // 1. Join Signaling Channel - enable broadcast receive & tracking
+    const channel = supabase.channel('video_signaling_room', {
+      config: { broadcast: { ack: false } } // REST fallback error fixed by not requiring ACK if not strictly needed
+    })
+    channelRef.current = channel
+
+    channel
+      .on('broadcast', { event: 'webrtc-signal' }, async (payload) => {
+        const { type, data, sender_id } = payload.payload
+        if (sender_id === currentUser.id) return // ignore own signals
+
+        if (type === 'call-request') {
+          setIsReceivingCall(true)
+          setCallStatus(`Incoming call from ${partnerName}...`)
+          // We can ring music here if we want
+        }
+
+        if (type === 'call-accept') {
+          setCallStatus('Connecting...')
+          setIsInCall(true)
+          createPeerConnection()
+          // create offer
+          try {
+            const offer = await peerConnection.current!.createOffer()
+            await peerConnection.current!.setLocalDescription(offer)
+            channel.send({
+              type: 'broadcast',
+              event: 'webrtc-signal',
+              payload: { type: 'offer', data: offer, sender_id: currentUser.id }
+            })
+          } catch (e) {
+            console.error('Error creating offer:', e)
+          }
+        }
+
+        if (type === 'offer') {
+          createPeerConnection()
+          try {
+            await peerConnection.current!.setRemoteDescription(new RTCSessionDescription(data))
+            const answer = await peerConnection.current!.createAnswer()
+            await peerConnection.current!.setLocalDescription(answer)
+            
+            channel.send({
+              type: 'broadcast',
+              event: 'webrtc-signal',
+              payload: { type: 'answer', data: answer, sender_id: currentUser.id }
+            })
+            setIsInCall(true)
+            // Removed overwrite of call status to allow ontrack 'Connected' to persist
+            setIsReceivingCall(false)
+          } catch (e) {
+            console.error('Error handling offer:', e)
+          }
+        }
+
+        if (type === 'answer') {
+          try {
+            await peerConnection.current!.setRemoteDescription(new RTCSessionDescription(data))
+          } catch (e) {
+            console.error('Error handling answer:', e)
+          }
+        }
+
+        if (type === 'ice-candidate') {
+          try {
+            if (peerConnection.current && data) {
+              await peerConnection.current.addIceCandidate(new RTCIceCandidate(data))
+            }
+          } catch (e) {
+            console.error('Error handling ICE candidate:', e)
+          }
+        }
+
+        if (type === 'call-end') {
+          endCall(false) // end silently on our side since other side sent the signal
+          toast(`${partnerName} ended the call.`)
+        }
+
+        if (type === 'call-reject') {
+          endCall(false)
+          toast.error(`${partnerName} declined the call.`)
+        }
+      })
+      .subscribe((status) => {
+        if (status === 'SUBSCRIBED') {
+          console.log('Joined signaling channel successfully')
+          setIsChannelReady(true)
+        }
+      })
+
+    return () => {
+      setIsChannelReady(false)
+      supabase.removeChannel(channel)
+    }
+  }, [currentUser.id, partnerName])
+
+  // Automatically attach streams to video elements
+  useEffect(() => {
+    if (localVideoRef.current && localStream) {
+      localVideoRef.current.srcObject = localStream
+    }
+  }, [localStream, isInCall]) // Re-run when layout switches to call view
+
+  useEffect(() => {
+    if (remoteVideoRef.current && remoteStream) {
+      remoteVideoRef.current.srcObject = remoteStream
+      setCallStatus('Connected')
+    }
+  }, [remoteStream, isInCall])
+
+  const createPeerConnection = () => {
+    if (peerConnection.current) return
+    console.log("Creating new RTCPeerConnection")
+    const pc = new RTCPeerConnection(configuration)
+    peerConnection.current = pc
+
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => pc.addTrack(track, localStreamRef.current!))
+    }
+
+    pc.onicecandidate = (event) => {
+      if (event.candidate && channelRef.current) {
+        channelRef.current.send({
+          type: 'broadcast',
+          event: 'webrtc-signal',
+          payload: { type: 'ice-candidate', data: event.candidate, sender_id: currentUser.id }
+        })
+      }
+    }
+
+    pc.ontrack = (event) => {
+      console.log("Received remote track:", event.streams[0])
+      setRemoteStream(event.streams[0])
+    }
+    
+    pc.oniceconnectionstatechange = () => {
+      console.log("ICE Connection State:", pc.iceConnectionState)
+      if (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed') {
+        endCall(false)
+        toast.error("Call disconnected automatically.")
+      }
+    }
+  }
+
+  const startCall = async () => {
+    if (!isChannelReady) {
+      toast.error('Waiting for secure video channel to connect...')
+      return
+    }
+
+    try {
+      // Stop any existing tracks before grabbing new ones
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach(t => t.stop())
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      setLocalStream(stream)
+      localStreamRef.current = stream
+      setCallStatus(`Calling ${partnerName}...`)
+      setIsInCall(true) // Shows our own video instantly while ringing
+      
+      console.log('Sending broadcast call-request to channel:', channelRef.current)
+      await channelRef.current?.send({
+        type: 'broadcast',
+        event: 'webrtc-signal',
+        payload: { type: 'call-request', sender_id: currentUser.id }
+      })
+    } catch (err: any) {
+      console.error(err)
+      toast.error('Unable to access camera/mic: ' + err.message)
+    }
+  }
+
+  const acceptCall = async () => {
+    try {
+      // Stop any existing tracks before grabbing new ones
+      if (localStreamRef.current) {
+        localStreamRef.current.getTracks().forEach(t => t.stop())
+      }
+
+      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      setLocalStream(stream)
+      localStreamRef.current = stream
+      setIsReceivingCall(false)
+      setIsInCall(true) // Mount video elements BEFORE offer arrives
+      setCallStatus('Connecting...')
+      
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'webrtc-signal',
+        payload: { type: 'call-accept', sender_id: currentUser.id }
+      })
+    } catch (err: any) {
+      toast.error('Unable to access camera/mic: ' + err.message)
+    }
+  }
+
+  const rejectCall = () => {
+    setIsReceivingCall(false)
+    setCallStatus('Idle')
+    channelRef.current?.send({
+      type: 'broadcast',
+      event: 'webrtc-signal',
+      payload: { type: 'call-reject', sender_id: currentUser.id }
+    })
+  }
+
+  const endCall = (sendSignal = true) => {
+    if (sendSignal && channelRef.current) {
+      channelRef.current.send({
+        type: 'broadcast',
+        event: 'webrtc-signal',
+        payload: { type: 'call-end', sender_id: currentUser.id }
+      })
+    }
+    
+    peerConnection.current?.close()
+    peerConnection.current = null
+    
+    // Stop all hardware tracks forcibly
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach(track => track.stop())
+    }
+    if (localStream) {
+      localStream.getTracks().forEach(track => track.stop())
+    }
+    
+    localStreamRef.current = null
+    setLocalStream(null)
+    setRemoteStream(null)
+    
+    if (localVideoRef.current) localVideoRef.current.srcObject = null
+    if (remoteVideoRef.current) remoteVideoRef.current.srcObject = null
+    
+    setIsInCall(false)
+    setIsReceivingCall(false)
+    setCallStatus('Idle')
+  }
+
+  const toggleMic = () => {
+    if (localStreamRef.current) {
+      localStreamRef.current.getAudioTracks().forEach(track => {
+        track.enabled = !track.enabled
+      })
+      setIsMicMuted(!isMicMuted)
+    }
+  }
+
+  const toggleVideo = () => {
+    if (localStreamRef.current) {
+      localStreamRef.current.getVideoTracks().forEach(track => {
+        track.enabled = !track.enabled
+      })
+      setIsVideoOff(!isVideoOff)
+    }
+  }
+
+  return (
+    <div className="w-full mb-4">
+      {/* Active Call UI */}
+      {isInCall && (
+        <div className="relative bg-black rounded-xl overflow-hidden aspect-video border border-gray-800 shadow-2xl flex items-center justify-center">
+          
+          {/* Main Remote Video Feed */}
+          <video 
+            ref={remoteVideoRef} 
+            autoPlay 
+            playsInline 
+            className="w-full h-full object-cover"
+          />
+          
+          {/* Connecting State overlay if no stream yet */}
+          {(!remoteStream || callStatus !== 'Connected') && (
+             <div className="absolute inset-0 flex flex-col items-center justify-center bg-[#0d1117]/80 z-10">
+               {callStatus !== 'Connected' && <Loader2 size={40} className="text-blue-500 animate-spin mb-4" />}
+               <p className="text-white font-medium">{callStatus}</p>
+             </div>
+          )}
+
+          {/* Picture-in-Picture Local Video Feed */}
+          <div className="absolute top-4 right-4 w-1/3 md:w-1/4 max-w-[200px] min-w-[90px] aspect-video bg-black rounded-lg overflow-hidden border-2 border-gray-700 shadow-xl z-20">
+            <video 
+              ref={localVideoRef} 
+              autoPlay 
+              playsInline 
+              muted // Always mute local video so you don't hear yourself
+              className={`w-full h-full object-cover ${isVideoOff ? 'hidden' : ''}`}
+            />
+            {isVideoOff && (
+              <div className="w-full h-full flex items-center justify-center bg-gray-900 border-2 border-gray-700">
+                <VideoOff size={24} className="text-gray-500" />
+              </div>
+            )}
+          </div>
+
+          {/* Call Controls Overlay Toolbar */}
+          <div className="absolute bottom-6 left-1/2 transform -translate-x-1/2 flex items-center gap-4 bg-gray-900/80 backdrop-blur-md px-6 py-3 rounded-full border border-gray-700 z-30">
+            <button 
+              onClick={toggleMic}
+              className={`p-3 rounded-full transition-colors ${isMicMuted ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
+              title={isMicMuted ? "Unmute" : "Mute"}
+            >
+              {isMicMuted ? <MicOff size={20} /> : <Mic size={20} />}
+            </button>
+            <button 
+              onClick={toggleVideo}
+              className={`p-3 rounded-full transition-colors ${isVideoOff ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
+              title={isVideoOff ? "Turn on Camera" : "Turn off Camera"}
+            >
+              {isVideoOff ? <VideoOff size={20} /> : <Video size={20} />}
+            </button>
+            <div className="h-8 w-px bg-gray-700 mx-2"></div>
+            <button 
+              onClick={() => endCall(true)}
+              className="p-3 bg-red-600 hover:bg-red-700 text-white rounded-full transition-colors shadow-lg shadow-red-900/50"
+              title="End Call"
+            >
+              <PhoneOff size={20} />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Default Top Bar (When not in call) */}
+      {!isInCall && (
+        <div className={`bg-[#161b22] border rounded-xl p-4 flex items-center justify-between transition-colors ${isReceivingCall ? 'border-blue-500 bg-blue-900/10 animate-pulse' : 'border-gray-800'}`}>
+          <div className="flex items-center gap-3">
+             <div className={`p-2 rounded-full ${isReceivingCall ? 'bg-blue-600 text-white animate-bounce' : 'bg-gray-800 text-blue-400'}`}>
+              <Video size={20} />
+            </div>
+            <div>
+              <h3 className="text-white font-medium text-sm">
+                {isReceivingCall ? `Incoming call from ${partnerName}` : 'Secure Video Link'}
+              </h3>
+              <p className="text-xs text-gray-500">End-to-end encrypted P2P</p>
+            </div>
+          </div>
+          
+          <div className="flex items-center gap-2">
+            {isReceivingCall ? (
+              <>
+                <button 
+                  onClick={rejectCall}
+                  className="bg-red-600/20 hover:bg-red-600/40 text-red-500 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                >
+                  Decline
+                </button>
+                <button 
+                  onClick={acceptCall}
+                  className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-lg shadow-green-900/20"
+                >
+                  Accept
+                </button>
+              </>
+            ) : (
+              <button 
+                onClick={startCall}
+                disabled={!isChannelReady}
+                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 shadow-lg shadow-blue-900/20 disabled:opacity-50"
+              >
+                <Phone size={16} />
+                {isChannelReady ? `Call ${partnerName}` : 'Connecting...'}
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
