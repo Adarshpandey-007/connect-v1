@@ -98,7 +98,7 @@ A secure, distraction-free, real-time communication platform built exclusively f
   - Sub-task: Add auto-scroll to bottom of chat when new messages arrive.
   - Sub-task: Format timestamps cleanly (e.g., "Today at 2:30 PM").
   - Sub-task: Ensure the UI is responsive so it works beautifully on mobile web browsers.
-- [ ] **Task 6.2: Deployment**
+- [x] **Task 6.2: Deployment**
   - Sub-task: Push code to a private GitHub repository.
   - Sub-task: Connect repository to Vercel.
   - Sub-task: Add Supabase Env variables to Vercel settings and deploy.

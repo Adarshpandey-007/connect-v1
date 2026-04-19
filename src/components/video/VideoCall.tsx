@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 interface VideoCallProps {
   currentUser: { id: string, email: string }
   partnerName: string
+  onCallStateChange?: (isInCall: boolean) => void
 }
 
 const configuration = {
@@ -17,13 +18,19 @@ const configuration = {
   ]
 }
 
-export default function VideoCall({ currentUser, partnerName }: VideoCallProps) {
+export default function VideoCall({ currentUser, partnerName, onCallStateChange }: VideoCallProps) {
   const [isInCall, setIsInCall] = useState(false)
   const [isReceivingCall, setIsReceivingCall] = useState(false)
   const [callStatus, setCallStatus] = useState<string>('Idle')
   const [isMicMuted, setIsMicMuted] = useState(false)
   const [isVideoOff, setIsVideoOff] = useState(false)
+  const ringtoneRef = useRef<HTMLAudioElement | null>(null)
   
+  const partnerNameRef = useRef(partnerName)
+  useEffect(() => {
+    partnerNameRef.current = partnerName
+  }, [partnerName])
+
   const localVideoRef = useRef<HTMLVideoElement>(null)
   const remoteVideoRef = useRef<HTMLVideoElement>(null)
   
@@ -34,6 +41,37 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
   const [supabase] = useState(() => createClient())
   const channelRef = useRef<any>(null)
   const [isChannelReady, setIsChannelReady] = useState(false)
+
+  useEffect(() => {
+    if (onCallStateChange) {
+      onCallStateChange(isInCall)
+    }
+  }, [isInCall, onCallStateChange])
+
+  // Setup Ringtone Audio Element
+  useEffect(() => {
+    ringtoneRef.current = new Audio('/ringtone.mp3') // Adjust extension based on what you add
+    ringtoneRef.current.loop = true
+    
+    return () => {
+      ringtoneRef.current?.pause()
+      ringtoneRef.current = null
+    }
+  }, [])
+
+  const startRinging = () => {
+    if (ringtoneRef.current) {
+      ringtoneRef.current.currentTime = 0
+      ringtoneRef.current.play().catch(e => console.log('Audio autoplay blocked', e))
+    }
+  }
+
+  const stopRinging = () => {
+    if (ringtoneRef.current) {
+      ringtoneRef.current.pause()
+      ringtoneRef.current.currentTime = 0
+    }
+  }
 
   // WebRTC Signal Handling
   useEffect(() => {
@@ -50,11 +88,13 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
 
         if (type === 'call-request') {
           setIsReceivingCall(true)
-          setCallStatus(`Incoming call from ${partnerName}...`)
-          // We can ring music here if we want
+          setCallStatus(`Incoming call from ${partnerNameRef.current}...`)
+          startRinging()
         }
 
         if (type === 'call-accept') {
+          stopRinging()
+          if (peerConnection.current && peerConnection.current.signalingState !== 'stable') return // prevent duplicate offers
           setCallStatus('Connecting...')
           setIsInCall(true)
           createPeerConnection()
@@ -74,16 +114,23 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
 
         if (type === 'offer') {
           createPeerConnection()
+          // prevent duplicate offers from crossing wires
+          if (peerConnection.current?.signalingState !== 'stable' && peerConnection.current?.signalingState !== 'have-local-offer') {
+            console.log('Ignoring offer, PC state is not stable:', peerConnection.current?.signalingState)
+            return
+          }
           try {
             await peerConnection.current!.setRemoteDescription(new RTCSessionDescription(data))
             const answer = await peerConnection.current!.createAnswer()
-            await peerConnection.current!.setLocalDescription(answer)
-            
-            channel.send({
-              type: 'broadcast',
-              event: 'webrtc-signal',
-              payload: { type: 'answer', data: answer, sender_id: currentUser.id }
-            })
+            if (peerConnection.current!.signalingState !== 'stable') {
+                await peerConnection.current!.setLocalDescription(answer)
+                
+                channel.send({
+                  type: 'broadcast',
+                  event: 'webrtc-signal',
+                  payload: { type: 'answer', data: answer, sender_id: currentUser.id }
+                })
+            }
             setIsInCall(true)
             // Removed overwrite of call status to allow ontrack 'Connected' to persist
             setIsReceivingCall(false)
@@ -94,7 +141,9 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
 
         if (type === 'answer') {
           try {
-            await peerConnection.current!.setRemoteDescription(new RTCSessionDescription(data))
+            if (peerConnection.current?.signalingState === 'have-local-offer') {
+              await peerConnection.current!.setRemoteDescription(new RTCSessionDescription(data))
+            }
           } catch (e) {
             console.error('Error handling answer:', e)
           }
@@ -111,13 +160,15 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
         }
 
         if (type === 'call-end') {
+          stopRinging()
           endCall(false) // end silently on our side since other side sent the signal
-          toast(`${partnerName} ended the call.`)
+          toast(`${partnerNameRef.current} ended the call.`)
         }
 
         if (type === 'call-reject') {
+          stopRinging()
           endCall(false)
-          toast.error(`${partnerName} declined the call.`)
+          toast.error(`${partnerNameRef.current} declined the call.`)
         }
       })
       .subscribe((status) => {
@@ -131,7 +182,7 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
       setIsChannelReady(false)
       supabase.removeChannel(channel)
     }
-  }, [currentUser.id, partnerName])
+  }, [currentUser.id]) // Removed partnerName to prevent channel recreation on name load
 
   // Automatically attach streams to video elements
   useEffect(() => {
@@ -212,6 +263,7 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
   }
 
   const acceptCall = async () => {
+    stopRinging()
     try {
       // Stop any existing tracks before grabbing new ones
       if (localStreamRef.current) {
@@ -236,6 +288,7 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
   }
 
   const rejectCall = () => {
+    stopRinging()
     setIsReceivingCall(false)
     setCallStatus('Idle')
     channelRef.current?.send({
@@ -246,6 +299,7 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
   }
 
   const endCall = (sendSignal = true) => {
+    stopRinging()
     if (sendSignal && channelRef.current) {
       channelRef.current.send({
         type: 'broadcast',
@@ -296,10 +350,10 @@ export default function VideoCall({ currentUser, partnerName }: VideoCallProps) 
   }
 
   return (
-    <div className="w-full mb-4">
+    <div className={`w-full ${isInCall ? 'mb-0 h-full flex flex-col' : 'mb-4'}`}>
       {/* Active Call UI */}
       {isInCall && (
-        <div className="relative bg-black rounded-xl overflow-hidden aspect-video border border-gray-800 shadow-2xl flex items-center justify-center">
+        <div className="relative bg-black md:rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center flex-1 h-full md:border border-gray-800 group">
           
           {/* Main Remote Video Feed */}
           <video 
