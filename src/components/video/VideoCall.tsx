@@ -18,12 +18,17 @@ const configuration = {
   ]
 }
 
+type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'error'
+
 export default function VideoCall({ currentUser, partnerName, onCallStateChange }: VideoCallProps) {
   const [isInCall, setIsInCall] = useState(false)
   const [isReceivingCall, setIsReceivingCall] = useState(false)
   const [callStatus, setCallStatus] = useState<string>('Idle')
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting')
   const [isMicMuted, setIsMicMuted] = useState(false)
   const [isVideoOff, setIsVideoOff] = useState(false)
+  const [autoReconnect, setAutoReconnect] = useState(false)
+  const [reconnectTrigger, setReconnectTrigger] = useState(0)
   const ringtoneRef = useRef<HTMLAudioElement | null>(null)
   
   const partnerNameRef = useRef(partnerName)
@@ -41,6 +46,12 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
   const [supabase] = useState(() => createClient())
   const channelRef = useRef<any>(null)
   const [isChannelReady, setIsChannelReady] = useState(false)
+  const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const autoReconnectRef = useRef(autoReconnect)
+
+  useEffect(() => {
+    autoReconnectRef.current = autoReconnect
+  }, [autoReconnect])
 
   useEffect(() => {
     if (onCallStateChange) {
@@ -75,114 +86,144 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
 
   // WebRTC Signal Handling
   useEffect(() => {
-    // 1. Join Signaling Channel - enable broadcast receive & tracking
-    const channel = supabase.channel('video_signaling_room', {
-      config: { broadcast: { ack: false } } // REST fallback error fixed by not requiring ACK if not strictly needed
-    })
-    channelRef.current = channel
+    let channel: any;
 
-    channel
-      .on('broadcast', { event: 'webrtc-signal' }, async (payload) => {
-        const { type, data, sender_id } = payload.payload
-        if (sender_id === currentUser.id) return // ignore own signals
+    const connectSignalingChannel = () => {
+      setConnectionStatus(prev => prev === 'disconnected' ? 'reconnecting' : 'connecting')
+      
+      // 1. Join Signaling Channel - enable broadcast receive & tracking
+      channel = supabase.channel('video_signaling_room', {
+        config: { broadcast: { ack: false } } // REST fallback error fixed by not requiring ACK if not strictly needed
+      })
+      channelRef.current = channel
 
-        if (type === 'call-request') {
-          setIsReceivingCall(true)
-          setCallStatus(`Incoming call from ${partnerNameRef.current}...`)
-          startRinging()
-        }
+      channel
+        .on('broadcast', { event: 'webrtc-signal' }, async (payload: any) => {
+          const { type, data, sender_id } = payload.payload
+          if (sender_id === currentUser.id) return // ignore own signals
 
-        if (type === 'call-accept') {
-          stopRinging()
-          if (peerConnection.current && peerConnection.current.signalingState !== 'stable') return // prevent duplicate offers
-          setCallStatus('Connecting...')
-          setIsInCall(true)
-          createPeerConnection()
-          // create offer
-          try {
-            const offer = await peerConnection.current!.createOffer()
-            await peerConnection.current!.setLocalDescription(offer)
-            channel.send({
-              type: 'broadcast',
-              event: 'webrtc-signal',
-              payload: { type: 'offer', data: offer, sender_id: currentUser.id }
-            })
-          } catch (e) {
-            console.error('Error creating offer:', e)
+          if (type === 'call-request') {
+            setIsReceivingCall(true)
+            setCallStatus(`Incoming call from ${partnerNameRef.current}...`)
+            startRinging()
           }
-        }
 
-        if (type === 'offer') {
-          createPeerConnection()
-          // prevent duplicate offers from crossing wires
-          if (peerConnection.current?.signalingState !== 'stable' && peerConnection.current?.signalingState !== 'have-local-offer') {
-            console.log('Ignoring offer, PC state is not stable:', peerConnection.current?.signalingState)
-            return
-          }
-          try {
-            await peerConnection.current!.setRemoteDescription(new RTCSessionDescription(data))
-            const answer = await peerConnection.current!.createAnswer()
-            if (peerConnection.current!.signalingState !== 'stable') {
-                await peerConnection.current!.setLocalDescription(answer)
-                
-                channel.send({
-                  type: 'broadcast',
-                  event: 'webrtc-signal',
-                  payload: { type: 'answer', data: answer, sender_id: currentUser.id }
-                })
-            }
+          if (type === 'call-accept') {
+            stopRinging()
+            if (peerConnection.current && peerConnection.current.signalingState !== 'stable') return // prevent duplicate offers
+            setCallStatus('Connecting...')
             setIsInCall(true)
-            // Removed overwrite of call status to allow ontrack 'Connected' to persist
-            setIsReceivingCall(false)
-          } catch (e) {
-            console.error('Error handling offer:', e)
+            createPeerConnection()
+            // create offer
+            try {
+              const offer = await peerConnection.current!.createOffer()
+              await peerConnection.current!.setLocalDescription(offer)
+              channel.send({
+                type: 'broadcast',
+                event: 'webrtc-signal',
+                payload: { type: 'offer', data: offer, sender_id: currentUser.id }
+              })
+            } catch (e) {
+              console.error('Error creating offer:', e)
+            }
           }
-        }
 
-        if (type === 'answer') {
-          try {
-            if (peerConnection.current?.signalingState === 'have-local-offer') {
+          if (type === 'offer') {
+            createPeerConnection()
+            // prevent duplicate offers from crossing wires
+            if (peerConnection.current?.signalingState !== 'stable' && peerConnection.current?.signalingState !== 'have-local-offer') {
+              console.log('Ignoring offer, PC state is not stable:', peerConnection.current?.signalingState)
+              return
+            }
+            try {
               await peerConnection.current!.setRemoteDescription(new RTCSessionDescription(data))
+              const answer = await peerConnection.current!.createAnswer()
+              if (peerConnection.current!.signalingState !== 'stable') {
+                  await peerConnection.current!.setLocalDescription(answer)
+                  
+                  channel.send({
+                    type: 'broadcast',
+                    event: 'webrtc-signal',
+                    payload: { type: 'answer', data: answer, sender_id: currentUser.id }
+                  })
+              }
+              setIsInCall(true)
+              // Removed overwrite of call status to allow ontrack 'Connected' to persist
+              setIsReceivingCall(false)
+            } catch (e) {
+              console.error('Error handling offer:', e)
             }
-          } catch (e) {
-            console.error('Error handling answer:', e)
           }
-        }
 
-        if (type === 'ice-candidate') {
-          try {
-            if (peerConnection.current && data) {
-              await peerConnection.current.addIceCandidate(new RTCIceCandidate(data))
+          if (type === 'answer') {
+            try {
+              if (peerConnection.current?.signalingState === 'have-local-offer') {
+                await peerConnection.current!.setRemoteDescription(new RTCSessionDescription(data))
+              }
+            } catch (e) {
+              console.error('Error handling answer:', e)
             }
-          } catch (e) {
-            console.error('Error handling ICE candidate:', e)
           }
-        }
 
-        if (type === 'call-end') {
-          stopRinging()
-          endCall(false) // end silently on our side since other side sent the signal
-          toast(`${partnerNameRef.current} ended the call.`)
-        }
+          if (type === 'ice-candidate') {
+            try {
+              if (peerConnection.current && data) {
+                await peerConnection.current.addIceCandidate(new RTCIceCandidate(data))
+              }
+            } catch (e) {
+              console.error('Error handling ICE candidate:', e)
+            }
+          }
 
-        if (type === 'call-reject') {
-          stopRinging()
-          endCall(false)
-          toast.error(`${partnerNameRef.current} declined the call.`)
-        }
-      })
-      .subscribe((status) => {
-        if (status === 'SUBSCRIBED') {
-          console.log('Joined signaling channel successfully')
-          setIsChannelReady(true)
-        }
-      })
+          if (type === 'call-end') {
+            stopRinging()
+            endCall(false) // end silently on our side since other side sent the signal
+            toast(`${partnerNameRef.current} ended the call.`)
+          }
+
+          if (type === 'call-reject') {
+            stopRinging()
+            endCall(false)
+            toast.error(`${partnerNameRef.current} declined the call.`)
+          }
+        })
+        .subscribe((status: string) => {
+          if (status === 'SUBSCRIBED') {
+            console.log('Joined signaling channel successfully')
+            setConnectionStatus('connected')
+            setIsChannelReady(true)
+            if (retryTimeoutRef.current) {
+              clearTimeout(retryTimeoutRef.current)
+              retryTimeoutRef.current = null
+            }
+          } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            setConnectionStatus('disconnected')
+            setIsChannelReady(false)
+            
+            // If connection drops during active negotiation/call, alert users.
+            if (isInCall) {
+               toast.error('Signaling connection lost. Call may drop.')
+            }
+
+            if (autoReconnectRef.current && !retryTimeoutRef.current) {
+              retryTimeoutRef.current = setTimeout(() => {
+                retryTimeoutRef.current = null
+                supabase.removeChannel(channel)
+                connectSignalingChannel()
+              }, 2000)
+            }
+          }
+        })
+    }
+
+    connectSignalingChannel()
 
     return () => {
       setIsChannelReady(false)
-      supabase.removeChannel(channel)
+      if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
+      if (channel) supabase.removeChannel(channel)
     }
-  }, [currentUser.id]) // Removed partnerName to prevent channel recreation on name load
+  }, [currentUser.id, isInCall, reconnectTrigger]) // Removed partnerName to prevent channel recreation on name load
 
   // Automatically attach streams to video elements
   useEffect(() => {
@@ -349,8 +390,48 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
     }
   }
 
+  const handleToggleAutoReconnect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const isChecked = e.target.checked;
+    setAutoReconnect(isChecked);
+    if (isChecked && connectionStatus === 'disconnected') {
+      setReconnectTrigger(p => p + 1);
+    }
+  }
+
   return (
-    <div className={`w-full ${isInCall ? 'mb-0 h-full flex flex-col' : 'mb-4'}`}>
+    <div className={`w-full ${isInCall ? 'mb-0 h-full flex flex-col' : 'mb-4'} relative`}>
+      <div className="absolute top-4 left-4 z-30">
+        <div className="px-3 py-1.5 md:px-4 md:py-2 bg-black/60 backdrop-blur-md rounded-full flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-4 border border-white/10 shadow-lg">
+          <div className="flex items-center gap-2">
+            <span className={`w-2 h-2 rounded-full ${
+              connectionStatus === 'connected' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)]' : 
+              connectionStatus === 'connecting' || connectionStatus === 'reconnecting' ? 'bg-yellow-500 animate-pulse' : 
+              'bg-red-500'
+            }`} />
+            <span className="text-white/90 text-[10px] md:text-xs font-medium tracking-wide">
+              {connectionStatus === 'connected' ? 'Signal Active' : 
+               connectionStatus === 'reconnecting' ? 'Reconnecting...' : 
+               connectionStatus === 'connecting' ? 'Connecting...' : 
+               'Signal Lost'}
+            </span>
+          </div>
+
+          <label className="flex items-center gap-2 text-[10px] md:text-xs text-gray-300 cursor-pointer mt-1 md:mt-0">
+            <span className="hidden md:inline">Auto-Reconnect</span>
+            <span className="md:hidden">Auto</span>
+            <div className="relative inline-flex items-center">
+              <input 
+                type="checkbox" 
+                checked={autoReconnect} 
+                onChange={handleToggleAutoReconnect} 
+                className="sr-only peer"
+              />
+              <div className="w-6 h-3 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-2 after:w-2 after:transition-all peer-checked:bg-blue-500"></div>
+            </div>
+          </label>
+        </div>
+      </div>
+
       {/* Active Call UI */}
       {isInCall && (
         <div className="relative bg-black md:rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center flex-1 h-full md:border border-gray-800 group">
@@ -372,7 +453,7 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
           )}
 
           {/* Picture-in-Picture Local Video Feed */}
-          <div className="absolute top-4 right-4 w-1/3 md:w-1/4 max-w-[200px] min-w-[90px] aspect-video bg-black rounded-lg overflow-hidden border-2 border-gray-700 shadow-xl z-20">
+          <div className="absolute top-4 right-4 w-1/3 md:w-1/4 max-w-[150px] md:max-w-[200px] min-w-[90px] aspect-video bg-black rounded-lg overflow-hidden border-2 border-gray-700 shadow-xl z-20">
             <video 
               ref={localVideoRef} 
               autoPlay 
@@ -388,28 +469,28 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
           </div>
 
           {/* Call Controls Overlay Toolbar */}
-          <div className="absolute bottom-6 left-1/2 transform -translate-x-1/2 flex items-center gap-4 bg-gray-900/80 backdrop-blur-md px-6 py-3 rounded-full border border-gray-700 z-30">
+          <div className="absolute bottom-4 sm:bottom-6 left-1/2 transform -translate-x-1/2 flex items-center justify-center gap-2 sm:gap-4 bg-gray-900/80 backdrop-blur-md px-3 sm:px-6 py-2 sm:py-3 rounded-full border border-gray-700 z-30 w-11/12 sm:w-auto">
             <button 
               onClick={toggleMic}
-              className={`p-3 rounded-full transition-colors ${isMicMuted ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
+              className={`p-2 sm:p-3 rounded-full transition-colors ${isMicMuted ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
               title={isMicMuted ? "Unmute" : "Mute"}
             >
-              {isMicMuted ? <MicOff size={20} /> : <Mic size={20} />}
+              {isMicMuted ? <MicOff size={16} className="sm:w-[20px] sm:h-[20px]" /> : <Mic size={16} className="sm:w-[20px] sm:h-[20px]" />}
             </button>
             <button 
               onClick={toggleVideo}
-              className={`p-3 rounded-full transition-colors ${isVideoOff ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
+              className={`p-2 sm:p-3 rounded-full transition-colors ${isVideoOff ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
               title={isVideoOff ? "Turn on Camera" : "Turn off Camera"}
             >
-              {isVideoOff ? <VideoOff size={20} /> : <Video size={20} />}
+              {isVideoOff ? <VideoOff size={16} className="sm:w-[20px] sm:h-[20px]" /> : <Video size={16} className="sm:w-[20px] sm:h-[20px]" />}
             </button>
-            <div className="h-8 w-px bg-gray-700 mx-2"></div>
+            <div className="h-6 sm:h-8 w-px bg-gray-700 mx-1 sm:mx-2"></div>
             <button 
               onClick={() => endCall(true)}
-              className="p-3 bg-red-600 hover:bg-red-700 text-white rounded-full transition-colors shadow-lg shadow-red-900/50"
+              className="p-2 sm:p-3 bg-red-600 hover:bg-red-700 text-white rounded-full transition-colors shadow-lg shadow-red-900/50"
               title="End Call"
             >
-              <PhoneOff size={20} />
+              <PhoneOff size={16} className="sm:w-[20px] sm:h-[20px]" />
             </button>
           </div>
         </div>
@@ -417,46 +498,104 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
 
       {/* Default Top Bar (When not in call) */}
       {!isInCall && (
-        <div className={`bg-[#161b22] border rounded-xl p-4 flex items-center justify-between transition-colors ${isReceivingCall ? 'border-blue-500 bg-blue-900/10 animate-pulse' : 'border-gray-800'}`}>
-          <div className="flex items-center gap-3">
-             <div className={`p-2 rounded-full ${isReceivingCall ? 'bg-blue-600 text-white animate-bounce' : 'bg-gray-800 text-blue-400'}`}>
-              <Video size={20} />
+        <div className={`bg-[#161b22] border rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-0 transition-colors ${isReceivingCall ? 'border-blue-500 bg-blue-900/10 animate-pulse' : 'border-gray-800'}`}>
+          <div className="flex items-center gap-3 w-full sm:w-auto">
+             <div className={`p-1.5 sm:p-2 rounded-full ${isReceivingCall ? 'bg-blue-600 text-white animate-bounce' : 'bg-gray-800 text-blue-400'}`}>
+              <Video size={18} className="sm:w-[20px] sm:h-[20px]" />
             </div>
-            <div>
-              <h3 className="text-white font-medium text-sm">
+            <div className="flex-1">
+              <h3 className="text-white font-medium text-xs sm:text-sm flex items-center gap-2">
                 {isReceivingCall ? `Incoming call from ${partnerName}` : 'Secure Video Link'}
+                <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
+                  connectionStatus === 'connected' ? 'bg-green-500 animate-pulse' :
+                  connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'bg-yellow-500 animate-pulse' :
+                  'bg-red-500'
+                }`}></span>
               </h3>
-              <p className="text-xs text-gray-500">End-to-end encrypted P2P</p>
+              <p className="text-[10px] sm:text-xs text-gray-500 flex flex-wrap items-center gap-1 sm:gap-2 mt-1">
+                <span>End-to-end encrypted P2P</span>
+                <label className="flex items-center gap-1 cursor-pointer hover:text-gray-300 ml-0 sm:ml-2">
+                  <div className="relative inline-flex items-center">
+                    <input 
+                      type="checkbox" 
+                      checked={autoReconnect} 
+                      onChange={handleToggleAutoReconnect} 
+                      className="sr-only peer"
+                    />
+                    <div className="w-6 h-3 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-2 after:w-2 after:transition-all peer-checked:bg-blue-500"></div>
+                  </div>
+                  Auto-Reconnect
+                </label>
+                {connectionStatus === 'disconnected' && !autoReconnect && (
+                  <button 
+                    onClick={() => setReconnectTrigger(p => p + 1)}
+                    className="ml-1 text-[9px] sm:text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-1.5 py-0.5 rounded transition-colors"
+                  >
+                    Reconnect
+                  </button>
+                )}
+              </p>
             </div>
           </div>
           
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 w-full sm:w-auto justify-end sm:justify-start mt-2 sm:mt-0">
             {isReceivingCall ? (
-              <>
+              <div className="flex w-full gap-2">
                 <button 
                   onClick={rejectCall}
-                  className="bg-red-600/20 hover:bg-red-600/40 text-red-500 px-4 py-2 rounded-lg text-sm font-medium transition-colors"
+                  className="flex-1 sm:flex-none bg-red-600/20 hover:bg-red-600/40 text-red-500 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors"
                 >
                   Decline
                 </button>
                 <button 
                   onClick={acceptCall}
-                  className="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors shadow-lg shadow-green-900/20"
+                  className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors shadow-lg shadow-green-900/20"
                 >
                   Accept
                 </button>
-              </>
+              </div>
             ) : (
               <button 
                 onClick={startCall}
                 disabled={!isChannelReady}
-                className="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2 shadow-lg shadow-blue-900/20 disabled:opacity-50"
+                className="w-full sm:w-auto justify-center bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-2 shadow-lg shadow-blue-900/20 disabled:opacity-50"
               >
-                <Phone size={16} />
-                {isChannelReady ? `Call ${partnerName}` : 'Connecting...'}
+                <Phone size={14} className="sm:w-[16px] sm:h-[16px]" />
+                <span className="hidden sm:inline">{isChannelReady ? `Call ${partnerName}` : 'Connecting...'}</span>
+                <span className="sm:hidden">{isChannelReady ? `Call` : 'Wait...'}</span>
               </button>
             )}
           </div>
+        </div>
+      )}
+
+      {/* Pre-Call State */}
+      {!isInCall && (
+        <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 md:p-8 bg-[#0d1117] md:border border-gray-800 md:rounded-2xl shadow-xl mt-4 sm:mt-8 flex-grow">
+          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-blue-500/10 rounded-full flex items-center justify-center mb-4 sm:mb-6 border border-blue-500/20">
+            <Video size={28} className="text-blue-500 sm:w-[32px] sm:h-[32px]" />
+          </div>
+          <h2 className="text-lg sm:text-2xl font-bold text-white mb-2 text-center">Secure Video Call</h2>
+          <p className="text-xs sm:text-sm text-gray-400 text-center max-w-[250px] sm:max-w-md mb-6 sm:mb-8 px-4">
+            Start an encrypted peer-to-peer video connection with {partnerName}.
+          </p>
+          <button 
+            onClick={startCall}
+            disabled={!isChannelReady || (callStatus === 'Calling...')}
+            className="flex items-center justify-center w-full sm:w-auto gap-2 sm:gap-3 bg-blue-600 hover:bg-blue-500 text-white px-6 sm:px-8 py-3 sm:py-4 rounded-full font-medium transition-all transform hover:scale-105 active:scale-95 shadow-lg shadow-blue-900/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 text-sm sm:text-base"
+          >
+            {(callStatus === 'Calling...') ? (
+              <>
+                <Loader2 size={18} className="animate-spin sm:w-[24px] sm:h-[24px]" />
+                Calling {partnerName}...
+              </>
+            ) : (
+              <>
+                <Video size={18} className="sm:w-[24px] sm:h-[24px]" />
+                Start Video Call
+              </>
+            )}
+          </button>
         </div>
       )}
     </div>

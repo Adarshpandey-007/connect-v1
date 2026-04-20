@@ -2,12 +2,14 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile } from 'lucide-react'
+import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, LogOut, User as UserIcon } from 'lucide-react'
 import toast from 'react-hot-toast'
 import VideoCall from '../video/VideoCall'
 import EmojiPicker from 'emoji-picker-react'
 import { GiphyFetch } from '@giphy/js-fetch-api'
 import { Grid } from '@giphy/react-components'
+
+type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected'
 
 type Message = {
   id: string
@@ -17,10 +19,16 @@ type Message = {
   file_url: string | null
   created_at: string
   profiles?: { email?: string, display_name?: string }
+  syncStatus?: 'pending' | 'sent' | 'failed'
 }
 
 export default function Chat({ currentUser }: { currentUser: { id: string, email: string } }) {
   const [messages, setMessages] = useState<Message[]>([])
+  const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting')
+  const [offlineQueue, setOfflineQueue] = useState<Message[]>([])
+  const [autoReconnect, setAutoReconnect] = useState(false)
+  const [reconnectTrigger, setReconnectTrigger] = useState(0)
+  
   const [partnerName, setPartnerName] = useState('Partner')
   const [newMessage, setNewMessage] = useState('')
   const [isUploading, setIsUploading] = useState(false)
@@ -34,6 +42,7 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
   const [stagedImage, setStagedImage] = useState<File | null>(null)
   const [stagedGifUrl, setStagedGifUrl] = useState<string | null>(null)
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
+  const [showProfileMenu, setShowProfileMenu] = useState(false)
 
   const [supabase] = useState(() => createClient())
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -41,6 +50,13 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
   const textareaRef = useRef<HTMLTextAreaElement>(null)
   const mediaRecorderRef = useRef<MediaRecorder | null>(null)
   const audioChunksRef = useRef<Blob[]>([])
+  const lastMessageTimeRef = useRef<string | null>(null)
+  const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+  const autoReconnectRef = useRef(autoReconnect)
+
+  useEffect(() => {
+    autoReconnectRef.current = autoReconnect
+  }, [autoReconnect])
 
   useEffect(() => {
     // 0. Fetch Partner Name
@@ -63,50 +79,82 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
         .select('*, profiles(email, display_name)')
         .order('created_at', { ascending: true })
       
-      if (data) setMessages(data as any)
+      if (data) {
+        setMessages(data as any)
+        if (data.length > 0) {
+          lastMessageTimeRef.current = data[data.length - 1].created_at
+        }
+      }
       if (error) console.error("Fetch Messages Error: ", error)
     }
     fetchMessages()
 
-    // 2. Subscribe to real-time changes
-    const channel = supabase
-      .channel('chat_room_1')
-      .on(
-        'postgres_changes',
-        { event: '*', schema: 'public', table: 'messages' },
-        (payload) => {
-          if (payload.eventType === 'INSERT') {
-            console.log("Adding incoming message to screen!")
-            const newMsg = payload.new as any
-            
-            if (newMsg.sender_id === currentUser.id) return
-            
-            setMessages((prev) => {
-              if (prev.some(m => m.id === newMsg.id)) return prev;
-              return [...prev, {
-                 ...newMsg,
-                 // We omit profiles entirely or mark it empty so the UI falls back to the dynamic partnerName
-                 profiles: {}
-              } as Message]
-            })
-          } else if (payload.eventType === 'DELETE') {
-            const oldMsg = payload.old as any
-            if (oldMsg && oldMsg.id) {
-              setMessages(prev => prev.filter(m => m.id !== oldMsg.id))
-            } else {
-              // If it's a bulk delete and payload.old is missing info, just refetch or clear
-              // Alternatively, simple way is if we catch multiple DELETES, we just remove them
+    // 2. Subscribe to real-time changes with reconnect logic
+    let channel: any;
+
+    const connectChannel = () => {
+      setConnectionStatus(prev => (prev === 'disconnected' ? 'reconnecting' : 'connecting'))
+
+      channel = supabase
+        .channel('chat_room_1')
+        .on(
+          'postgres_changes',
+          { event: '*', schema: 'public', table: 'messages' },
+          (payload) => {
+            if (payload.eventType === 'INSERT') {
+              console.log("Adding incoming message to screen!")
+              const newMsg = payload.new as any
+              if (newMsg.created_at) {
+                lastMessageTimeRef.current = newMsg.created_at
+              }
+              
+              if (newMsg.sender_id === currentUser.id) return
+              
+              setMessages((prev) => {
+                if (prev.some(m => m.id === newMsg.id)) return prev;
+                return [...prev, {
+                   ...newMsg,
+                   profiles: {}
+                } as Message]
+              })
+            } else if (payload.eventType === 'DELETE') {
+              const oldMsg = payload.old as any
+              if (oldMsg && oldMsg.id) {
+                setMessages(prev => prev.filter(m => m.id !== oldMsg.id))
+              }
             }
           }
-        }
-      )
-      .subscribe()
+        )
+        .subscribe((status, err) => {
+          if (status === 'SUBSCRIBED') {
+            setConnectionStatus('connected')
+            if (retryTimeoutRef.current) {
+              clearTimeout(retryTimeoutRef.current)
+              retryTimeoutRef.current = null
+            }
+          } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+            setConnectionStatus('disconnected')
+            
+            // Auto reconnect every 2 seconds ONLY if autoReconnect is enabled
+            if (autoReconnectRef.current && !retryTimeoutRef.current) {
+              retryTimeoutRef.current = setTimeout(() => {
+                retryTimeoutRef.current = null
+                supabase.removeChannel(channel)
+                connectChannel()
+              }, 2000)
+            }
+          }
+        })
+    }
+
+    connectChannel()
 
     return () => {
       console.log("Cleaning up channel")
-      supabase.removeChannel(channel)
+      if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
+      if (channel) supabase.removeChannel(channel)
     }
-  }, [supabase, currentUser.id])
+  }, [supabase, currentUser.id, reconnectTrigger])
 
   const gf = new GiphyFetch(process.env.NEXT_PUBLIC_GIPHY_API_KEY || 'sXpGFU6tVEnVNpio66XUCPKz4114pejx')
   const fetchGifs = (offset: number) => {
@@ -120,6 +168,56 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
   }, [messages])
+
+  // Queue flush and missing message fetch effect
+  useEffect(() => {
+    if (connectionStatus === 'connected') {
+      // 1. Fetch missing messages
+      const fetchMissing = async () => {
+        if (!lastMessageTimeRef.current) return
+        const { data, error } = await supabase
+          .from('messages')
+          .select('*, profiles(email, display_name)')
+          .gt('created_at', lastMessageTimeRef.current)
+          .order('created_at', { ascending: true })
+
+        if (data && data.length > 0) {
+           setMessages(prev => {
+             const newMsgs = data.filter(d => !prev.some(m => m.id === d.id)) as any
+             return [...prev, ...newMsgs]
+           })
+           lastMessageTimeRef.current = data[data.length - 1].created_at
+        }
+      }
+      fetchMissing()
+
+      // 2. Flush offline queue
+      if (offlineQueue.length > 0) {
+        const flushQueue = async () => {
+          const currentQueue = [...offlineQueue]
+          setOfflineQueue([])
+          for (const pendingMsg of currentQueue) {
+             const { data, error } = await supabase.from('messages').insert({
+                sender_id: pendingMsg.sender_id,
+                content: pendingMsg.content,
+                type: pendingMsg.type,
+                file_url: pendingMsg.file_url 
+             }).select()
+
+             if (error) {
+               setMessages(prev => prev.map(m => m.id === pendingMsg.id ? { ...m, syncStatus: 'failed' } : m))
+             } else {
+               setMessages(prev => prev.map(m => m.id === pendingMsg.id ? { ...m, id: data[0].id, syncStatus: 'sent' } : m))
+               if (data[0].created_at) {
+                 lastMessageTimeRef.current = data[0].created_at
+               }
+             }
+          }
+        }
+        flushQueue()
+      }
+    }
+  }, [connectionStatus, offlineQueue, supabase])
 
   // Clear chat history
   const clearChat = async () => {
@@ -247,11 +345,18 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
       type: 'text',
       file_url: null,
       created_at: new Date().toISOString(),
-      profiles: { email: currentUser.email, display_name: 'You' }
+      profiles: { email: currentUser.email, display_name: 'You' },
+      syncStatus: connectionStatus === 'connected' ? undefined : 'pending'
     }
     
     setMessages(prev => [...prev, optimisticMsg])
     console.log("Attempting to send message:", content, "from user:", currentUser.id)
+
+    if (connectionStatus !== 'connected') {
+      setOfflineQueue(prev => [...prev, optimisticMsg])
+      toast.success("Saved offline. Will send when connected.")
+      return
+    }
 
     const { data, error } = await supabase.from('messages').insert({
       sender_id: currentUser.id,
@@ -262,12 +367,10 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
     if (error) {
       console.error("Insert error exactly is:", error)
       toast.error(`DB Error: ${error.message}`)
-      // If error, remove the optimistic message
-      setMessages(prev => prev.filter(m => m.id !== optimisticMsg.id))
+      setMessages(prev => prev.map(m => m.id === optimisticMsg.id ? { ...m, syncStatus: 'failed' } : m))
     } else {
       console.log("Message inserted successfully:", data)
-      // Update the fake ID with the real database ID behind the scenes
-      setMessages(prev => prev.map(m => m.id === optimisticMsg.id ? { ...m, id: data[0].id } : m))
+      setMessages(prev => prev.map(m => m.id === optimisticMsg.id ? { ...m, id: data[0].id, syncStatus: 'sent' } : m))
     }
   }
 
@@ -409,8 +512,7 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
   }
 
   // Handle textarea auto-resize
-  const handleTextareaInput = (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    setNewMessage(e.target.value)
+  const adjustTextareaHeight = () => {
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 120)}px`
@@ -431,6 +533,23 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
     setNewMessage(prev => prev + emojiObj.emoji)
   }
 
+  const handleToggleAutoReconnect = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const isChecked = e.target.checked;
+    setAutoReconnect(isChecked);
+    if (isChecked && connectionStatus === 'disconnected') {
+      setReconnectTrigger(p => p + 1);
+    }
+  }
+
+  const handleLogout = async () => {
+    try {
+      await supabase.auth.signOut()
+      window.location.href = '/login'
+    } catch (error) {
+      toast.error('Failed to log out')
+    }
+  }
+
   return (
     <div className={`flex w-full h-[100dvh] md:h-[90vh] ${isCallActive ? 'flex-col md:flex-row gap-0 md:gap-4' : 'flex-col'}`}>
       {/* Video Section (conditionally takes width on desktop if active) */}
@@ -445,23 +564,95 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
       {/* Chat Section */}
       <div className={`flex flex-col h-full border-t md:border-0 border-gray-800 bg-[#0d1117] overflow-hidden md:rounded-2xl shadow-2xl ${isCallActive ? 'w-full md:w-1/2 lg:w-5/12 flex-1' : 'w-full flex-1'}`}>
         {/* Header */}
-        <div className="bg-[#161b22] px-6 py-4 border-b border-gray-800 flex justify-between items-center shrink-0">
-        <div>
-          <h2 className="font-bold text-lg text-white">Encrypted Space</h2>
-          <p className="text-xs text-green-400 flex items-center gap-1 mt-1">
-            <span className="w-2 h-2 rounded-full bg-green-500 animate-pulse"></span>
-            Connection Secure
+        <div className="bg-[#161b22] px-4 md:px-6 py-4 border-b border-gray-800 flex flex-wrap justify-between items-center shrink-0 gap-3">
+        <div className="flex flex-col">
+          <h2 className="font-bold text-base md:text-lg text-white">Encrypted Space</h2>
+          <p className="text-[10px] md:text-xs flex items-center gap-1 mt-1">
+            <span className={`w-2 h-2 rounded-full ${
+              connectionStatus === 'connected' ? 'bg-green-500 animate-pulse' :
+              connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'bg-yellow-500 animate-pulse' :
+              'bg-red-500'
+            }`}></span>
+            <span className={`${
+              connectionStatus === 'connected' ? 'text-green-400' :
+              connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'text-yellow-400' :
+              'text-red-400'
+            }`}>
+              {connectionStatus === 'connected' ? 'Connection Secure' :
+               connectionStatus === 'reconnecting' ? 'Reconnecting...' :
+               connectionStatus === 'connecting' ? 'Connecting...' :
+               'Disconnected'}
+            </span>
           </p>
         </div>
-        <div className="flex items-center gap-4">
-          <span className="text-xs text-gray-500">{currentUser.email}</span>
+        <div className="flex items-center justify-end flex-wrap gap-2 md:gap-4 flex-1">
+          <label className="flex items-center gap-2 text-[10px] md:text-xs text-gray-400 cursor-pointer hover:text-gray-300">
+            <span className="hidden sm:inline">Auto-Reconnect</span>
+            <span className="sm:hidden">Auto</span>
+            <div className="relative inline-flex items-center cursor-pointer">
+              <input 
+                type="checkbox" 
+                checked={autoReconnect} 
+                onChange={handleToggleAutoReconnect} 
+                className="sr-only peer"
+              />
+              <div className="w-8 h-4 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-500"></div>
+            </div>
+          </label>
+          
+          {connectionStatus === 'disconnected' && !autoReconnect && (
+            <button 
+              onClick={() => setReconnectTrigger(p => p + 1)}
+              className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-1 rounded-md transition-colors shadow-sm"
+            >
+              Reconnect
+            </button>
+          )}
+
+          {/* Profile Dropdown */}
+          <div className="relative">
+            <button 
+              onClick={() => setShowProfileMenu(!showProfileMenu)}
+              className="w-8 h-8 rounded-full bg-gray-800 text-gray-400 hover:text-white flex items-center justify-center transition-colors border border-gray-700 focus:outline-none"
+              title={currentUser.email}
+            >
+              <UserIcon size={14} />
+            </button>
+
+            {showProfileMenu && (
+              <>
+                <div 
+                  className="fixed inset-0 z-40"
+                  onClick={() => setShowProfileMenu(false)}
+                ></div>
+                <div className="absolute right-0 mt-2 w-48 bg-[#161b22] border border-gray-700 rounded-xl shadow-2xl z-50 overflow-hidden transform origin-top-right transition-all">
+                  <div className="px-4 py-3 border-b border-gray-800">
+                    <p className="text-[10px] text-gray-500 font-medium uppercase tracking-wider mb-1">Signed in as</p>
+                    <p className="text-xs text-white truncate font-medium">{currentUser.email}</p>
+                  </div>
+                  <div className="p-1">
+                    <button 
+                      onClick={handleLogout}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-sm text-red-400 hover:bg-red-500/10 rounded-lg transition-colors text-left"
+                    >
+                      <LogOut size={14} />
+                      Log out
+                    </button>
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
+
+          <div className="w-px h-6 bg-gray-800 mx-1"></div>
+
           <button 
             onClick={clearChat}
             disabled={messages.length === 0}
-            className="text-gray-500 hover:text-red-400 p-2 rounded-full transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
+            className="text-gray-500 hover:text-red-400 p-2 rounded-full transition-colors disabled:opacity-30 disabled:cursor-not-allowed bg-gray-800/50 hover:bg-gray-800"
             title="Clear Conversation"
           >
-            <Trash2 size={16} />
+            <Trash2 size={14} />
           </button>
         </div>
       </div>
@@ -499,22 +690,28 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
             <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isConsecutive ? 'mt-1' : 'mt-4'}`}>
               {!isConsecutive && (
                 <div className={`flex items-baseline gap-2 mb-1 px-1 ${isMe ? 'flex-row-reverse' : ''}`}>
-                  <span className="text-[13px] font-medium text-slate-400/90">
+                  <span className="text-[11px] sm:text-[13px] font-medium text-slate-400/90">
                     {isMe ? 'You' : msg.profiles?.display_name || msg.profiles?.email?.split('@')[0] || partnerName}
                   </span>
-                  <span className="text-[10px] text-slate-500/80 font-medium">
+                  <span className="text-[9px] sm:text-[10px] text-slate-500/80 font-medium">
                     {msgTime !== 'Invalid Date' ? msgTime : ''}
                   </span>
                 </div>
               )}
               <div 
-                className={`max-w-[85%] md:max-w-[75%] px-4 py-2.5 shadow-sm text-[15px] leading-relaxed tracking-wide ${
+                className={`max-w-[90%] sm:max-w-[85%] md:max-w-[75%] px-3 sm:px-4 py-2 sm:py-2.5 shadow-sm text-sm sm:text-[15px] leading-relaxed tracking-wide ${
                   isMe 
                     ? `bg-gradient-to-tr from-blue-600 to-blue-500 text-white ${isConsecutive ? 'rounded-2xl rounded-tr-md rounded-br-md' : 'rounded-2xl rounded-br-sm'}` 
                     : `bg-[#1c2128] text-slate-100 border border-[#30363d] ${isConsecutive ? 'rounded-2xl rounded-tl-md rounded-bl-md' : 'rounded-2xl rounded-bl-sm'}`
-                }`}
+                } ${msg.syncStatus === 'pending' ? 'opacity-70' : ''} break-words word-break-break-word whitespace-pre-wrap`}
               >
                 {renderMessageContent(msg)}
+                {isMe && msg.syncStatus && msg.syncStatus !== 'sent' && (
+                  <div className="text-[10px] flex items-center justify-end mt-1 opacity-80 gap-1">
+                    {msg.syncStatus === 'pending' && <><Clock size={10} /> Pending...</>}
+                    {msg.syncStatus === 'failed' && <><AlertCircle size={10} className="text-red-300" /> Failed</>}
+                  </div>
+                )}
               </div>
             </div>
           )
@@ -579,18 +776,19 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
 
         {/* Emoji Picker Popover */}
         {showEmojiPicker && (
-          <div className="absolute bottom-[calc(100%+10px)] left-4 z-50 shadow-2xl rounded-2xl overflow-hidden border border-gray-700">
+          <div className="absolute bottom-[calc(100%+10px)] left-2 sm:left-4 z-50 shadow-2xl rounded-2xl overflow-hidden border border-gray-700 max-w-[90vw] sm:max-w-none">
             <EmojiPicker 
               theme={'dark' as any} 
               onEmojiClick={onEmojiClick}
               autoFocusSearch={false}
+              width={typeof window !== 'undefined' && window.innerWidth < 400 ? '280px' : '350px'}
             />
           </div>
         )}
 
         {/* GIF Picker Popover */}
         {showGifPicker && (
-          <div className="absolute bottom-[calc(100%+10px)] left-16 z-50 w-[300px] h-96 bg-slate-900 border gap-2 border-gray-700 rounded-2xl overflow-hidden flex flex-col drop-shadow-xl shadow-2xl">
+          <div className="absolute bottom-[calc(100%+10px)] left-2 sm:left-16 right-2 sm:right-auto z-50 w-auto sm:w-[300px] h-80 sm:h-96 bg-slate-900 border gap-2 border-gray-700 rounded-2xl overflow-hidden flex flex-col drop-shadow-xl shadow-2xl">
             <input 
               type="text" 
               placeholder="Search GIFs..." 
@@ -619,13 +817,13 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
           </div>
         )}
 
-        <form onSubmit={sendMessage} className="flex gap-3 items-end">
-          <div className="flex-1 bg-[#0d1117] border border-gray-700 rounded-[20px] flex items-end px-2 py-2 focus-within:border-blue-500 transition-colors">
+        <form onSubmit={sendMessage} className="flex gap-2 sm:gap-3 items-end">
+          <div className="flex-1 bg-[#0d1117] border border-gray-700 rounded-[20px] flex items-end px-1 sm:px-2 py-2 focus-within:border-blue-500 transition-colors">
             
             {/* Emoji Trigger */}
             <button
               type="button"
-              className="p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50"
+              className="p-2 sm:p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50"
               title="Emojis"
               onClick={() => {
                 setShowEmojiPicker(!showEmojiPicker)
@@ -633,13 +831,14 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
               }}
               disabled={isUploading}
             >
-              <Smile size={20} />
+              <Smile size={18} className="hidden sm:block" />
+              <Smile size={16} className="sm:hidden" />
             </button>
 
             {/* GIF Trigger */}
             <button
               type="button"
-              className="p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50 font-bold text-sm tracking-tighter flex items-center justify-center h-[40px]"
+              className="p-1 sm:p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50 font-bold text-xs sm:text-sm tracking-tighter flex items-center justify-center h-[36px] sm:h-[40px]"
               title="GIFs"
               onClick={() => {
                 setShowGifPicker(!showGifPicker)
@@ -660,42 +859,56 @@ export default function Chat({ currentUser }: { currentUser: { id: string, email
             />
             <button 
               type="button" 
-              className="p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50" 
+              className="p-1 sm:p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50" 
               title="Send Image"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading}
             >
-              {isUploading ? <Loader2 size={20} className="animate-spin text-blue-500" /> : <ImageIcon size={20} />}
+              {isUploading ? <Loader2 size={18} className="animate-spin text-blue-500" /> : (
+                <>
+                  <ImageIcon size={18} className="hidden sm:block" />
+                  <ImageIcon size={16} className="sm:hidden" />
+                </>
+              )}
             </button>
             
             <textarea
               ref={textareaRef}
               value={newMessage}
-              onChange={handleTextareaInput}
+              onChange={(e) => {
+                setNewMessage(e.target.value)
+                adjustTextareaHeight()
+              }}
               onKeyDown={handleKeyDown}
-              placeholder="Type a secure message..."
-              className="flex-1 bg-transparent border-none focus:outline-none px-3 py-3 text-gray-100 resize-none min-h-[44px] max-h-[120px] overflow-y-auto"
+              placeholder="Message..."
+              className="flex-1 bg-transparent text-sm sm:text-base border-none focus:outline-none px-2 sm:px-3 py-2.5 sm:py-3 text-gray-100 resize-none min-h-[40px] sm:min-h-[44px] max-h-[120px] overflow-y-auto"
               disabled={isUploading}
               rows={1}
             />
             
             <button 
               type="button" 
-              className="p-2.5 text-gray-400 hover:text-red-400 transition-colors disabled:opacity-50" 
+              className="p-1 sm:p-2.5 text-gray-400 hover:text-red-400 transition-colors disabled:opacity-50" 
               title="Voice Note"
               onClick={startRecording}
               disabled={isUploading}
             >
-              <Mic size={20} />
+              <Mic size={18} className="hidden sm:block" />
+              <Mic size={16} className="sm:hidden" />
             </button>
           </div>
           
           <button
             type="submit"
-            disabled={(!newMessage.trim() && !stagedImage) || isUploading}
-            className="bg-blue-600 text-white p-4 h-[56px] rounded-[20px] hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 flex items-center justify-center"
+            disabled={(!newMessage.trim() && !stagedImage && !stagedGifUrl) || isUploading}
+            className="bg-blue-600 hover:bg-blue-500 text-white p-2.5 sm:p-4 sm:h-[56px] rounded-full sm:rounded-[20px] hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 flex items-center justify-center shadow-lg"
           >
-            <Send size={20} />
+            {isUploading ? <Loader2 size={18} className="animate-spin sm:w-[20px] sm:h-[20px]" /> : (
+              <>
+                <Send size={18} className="hidden sm:block" />
+                <Send size={16} className="sm:hidden" />
+              </>
+            )}
           </button>
         </form>
       </div>

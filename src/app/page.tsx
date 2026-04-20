@@ -1,3 +1,20 @@
-import { createClient } from "@/lib/supabase/server"; import { redirect } from "next/navigation"; import { LogOut } from "lucide-react"; import Chat from "@/components/chat/Chat"; export default async function Home() { const supabase = await createClient(); const { data: { user } } = await supabase.auth.getUser(); if (!user) { redirect("/login"); } return ( <main className="flex h-[100dvh] flex-col items-center p-0 md:p-6 bg-[#0d1117] text-white"> <div className="hidden md:flex w-full max-w-4xl justify-between items-center mb-6"> <h1 className="text-2xl font-bold tracking-tight text-white">Connect</h1> <form action={async () => { 'use server'; const supabase = await createClient(); await supabase.auth.signOut(); redirect('/login'); }}> <button type="submit" title="Lock base" className="flex items-center justify-center text-gray-400 hover:text-red-400 bg-[#161b22] border border-gray-800 p-2 rounded-xl transition-colors"> <LogOut size={18} /> </button> </form> </div>       <div className="w-full max-w-4xl xl:max-w-6xl 2xl:max-w-7xl h-full flex flex-col">
+import { createClient } from "@/lib/supabase/server";
+import { redirect } from "next/navigation";
+import Chat from "@/components/chat/Chat";
+
+export default async function Home() {
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+
+  if (!user) {
+    redirect("/login");
+  }
+
+  return (
+    <main className="flex h-[100dvh] flex-col items-center bg-[#0d1117] text-white overflow-hidden py-0 md:py-6">
+      <div className="w-full max-w-4xl xl:max-w-6xl 2xl:max-w-7xl h-full flex flex-col md:px-4">
         <Chat currentUser={{ id: user.id, email: user.email! }} />
-      </div> </main> ); } 
+      </div>
+    </main>
+  );
+} 
