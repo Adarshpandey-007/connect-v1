@@ -399,39 +399,7 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
   }
 
   return (
-    <div className={`w-full ${isInCall ? 'mb-0 h-full flex flex-col' : 'mb-4'} relative`}>
-      <div className="absolute top-4 left-4 z-30">
-        <div className="px-3 py-1.5 md:px-4 md:py-2 bg-black/60 backdrop-blur-md rounded-full flex flex-col md:flex-row items-start md:items-center gap-1 md:gap-4 border border-white/10 shadow-lg">
-          <div className="flex items-center gap-2">
-            <span className={`w-2 h-2 rounded-full ${
-              connectionStatus === 'connected' ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.8)]' : 
-              connectionStatus === 'connecting' || connectionStatus === 'reconnecting' ? 'bg-yellow-500 animate-pulse' : 
-              'bg-red-500'
-            }`} />
-            <span className="text-white/90 text-[10px] md:text-xs font-medium tracking-wide">
-              {connectionStatus === 'connected' ? 'Signal Active' : 
-               connectionStatus === 'reconnecting' ? 'Reconnecting...' : 
-               connectionStatus === 'connecting' ? 'Connecting...' : 
-               'Signal Lost'}
-            </span>
-          </div>
-
-          <label className="flex items-center gap-2 text-[10px] md:text-xs text-gray-300 cursor-pointer mt-1 md:mt-0">
-            <span className="hidden md:inline">Auto-Reconnect</span>
-            <span className="md:hidden">Auto</span>
-            <div className="relative inline-flex items-center">
-              <input 
-                type="checkbox" 
-                checked={autoReconnect} 
-                onChange={handleToggleAutoReconnect} 
-                className="sr-only peer"
-              />
-              <div className="w-6 h-3 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-2 after:w-2 after:transition-all peer-checked:bg-blue-500"></div>
-            </div>
-          </label>
-        </div>
-      </div>
-
+    <div className={`w-full ${isInCall ? 'mb-0 h-full flex flex-col' : 'mb-0'} relative`}>
       {/* Active Call UI */}
       {isInCall && (
         <div className="relative bg-black md:rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center flex-1 h-full md:border border-gray-800 group">
@@ -512,7 +480,7 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
                   'bg-red-500'
                 }`}></span>
               </h3>
-              <p className="text-[10px] sm:text-xs text-gray-500 flex flex-wrap items-center gap-1 sm:gap-2 mt-1">
+              <div className="text-[10px] sm:text-xs text-gray-500 flex flex-wrap items-center gap-1 sm:gap-2 mt-1">
                 <span>End-to-end encrypted P2P</span>
                 <label className="flex items-center gap-1 cursor-pointer hover:text-gray-300 ml-0 sm:ml-2">
                   <div className="relative inline-flex items-center">
@@ -534,7 +502,7 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
                     Reconnect
                   </button>
                 )}
-              </p>
+              </div>
             </div>
           </div>
           
@@ -569,35 +537,6 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
         </div>
       )}
 
-      {/* Pre-Call State */}
-      {!isInCall && (
-        <div className="flex-1 flex flex-col items-center justify-center p-4 sm:p-6 md:p-8 bg-[#0d1117] md:border border-gray-800 md:rounded-2xl shadow-xl mt-4 sm:mt-8 flex-grow">
-          <div className="w-16 h-16 sm:w-20 sm:h-20 bg-blue-500/10 rounded-full flex items-center justify-center mb-4 sm:mb-6 border border-blue-500/20">
-            <Video size={28} className="text-blue-500 sm:w-[32px] sm:h-[32px]" />
-          </div>
-          <h2 className="text-lg sm:text-2xl font-bold text-white mb-2 text-center">Secure Video Call</h2>
-          <p className="text-xs sm:text-sm text-gray-400 text-center max-w-[250px] sm:max-w-md mb-6 sm:mb-8 px-4">
-            Start an encrypted peer-to-peer video connection with {partnerName}.
-          </p>
-          <button 
-            onClick={startCall}
-            disabled={!isChannelReady || (callStatus === 'Calling...')}
-            className="flex items-center justify-center w-full sm:w-auto gap-2 sm:gap-3 bg-blue-600 hover:bg-blue-500 text-white px-6 sm:px-8 py-3 sm:py-4 rounded-full font-medium transition-all transform hover:scale-105 active:scale-95 shadow-lg shadow-blue-900/20 disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:scale-100 text-sm sm:text-base"
-          >
-            {(callStatus === 'Calling...') ? (
-              <>
-                <Loader2 size={18} className="animate-spin sm:w-[24px] sm:h-[24px]" />
-                Calling {partnerName}...
-              </>
-            ) : (
-              <>
-                <Video size={18} className="sm:w-[24px] sm:h-[24px]" />
-                Start Video Call
-              </>
-            )}
-          </button>
-        </div>
-      )}
-    </div>
-  )
-}
+    </div>  
+  )  
+} 
