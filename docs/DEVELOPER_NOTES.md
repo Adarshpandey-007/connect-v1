@@ -64,3 +64,10 @@ Following real-world testing of V1, the following critical UX paradigms and race
   - Validated `peerConnection.signalingState !== 'stable'` before processing redundant `offer` logic.
   - Guarded `answer` handling to only execute if `signalingState === 'have-local-offer'`.
   - Added early returns in `call-accept` to prevent duplicate peer connection instantiation if the PC is already active.
+  
+## 7. V1-Patch2 & V1-Patch3 (Resilience & Mobile Polish)  
+**A. Auto-Reconnect & Optimistic Offline Queues:**  
+- **Issue:** Mobile network drops caused WebSocket disconnects resulting in lost messages.  
+- **Solution:** Implemented 2-second interval reconnect loops, `pending` vs `sent` message states, and an offline queue processor that seamlessly pushes cached messages to Supabase upon reconnection.  
+**B. UI Simplification & Distraction Reduction:**  
+- Removed massive video pre-call blocks to reclaim vertical screen space. Designed custom Tailwind iOS-style toggles for auto-reconnection rather than ugly native checkboxes. Added interactive account logout dropdown directly in Chat header. 

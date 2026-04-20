@@ -3,16 +3,18 @@
 A secure, real-time, zero-distraction 1-on-1 communication platform. "Connect" provides private real-time text chat, P2P video calling (via WebRTC), image sharing, and voice notes.
 
 ## Features
-- **Authentication**: Strict private logins powered by Supabase Auth.
-- **Real-Time Chat**: Live, zero-latency text messaging via Supabase Realtime Channels.
-- **Video Calling**: Direct P2P video & audio via WebRTC, optimized for both desktop side-by-side layouts and mobile sticky views.
-- **Media**: Instantly share images and drop voice notes.
+- **Authentication**: Strict private logins powered by Supabase Auth with dedicated Profile management.
+- **Real-Time Chat**: Live, zero-latency text messaging via Supabase Realtime Channels, complete with optimistic UI, offline queues, and auto-reconnection.
+- **Video Calling**: Direct P2P video & audio via WebRTC, optimized with a distraction-free, simplified top-bar layout.
+- **Media**: Instantly share images via staging interface, GIPHY integrations, and drop voice notes.
 
 ## Documentation
 All project plans, developer notes, and patches are organized in the `/docs` directory:
 - [Project Plan](docs/PROJECT_PLAN.md)
-- [V1-Patch1 Plan](docs/PATCH1_PLAN.md)
 - [Developer Notes](docs/DEVELOPER_NOTES.md)
+- [V1-Patch1 Plan](docs/PATCH1_PLAN.md) (UX Polish & Small Features)
+- [V1-Patch2 Plan](docs/PATCH2_PLAN.md) (Real-time Chat Resilience)
+- [V1-Patch3 Plan](docs/PATCH3_PLAN.md) (Mobile UX & Profile Management)
 
 ## Tech Stack
 - Next.js (App Router, Tailwind CSS)
