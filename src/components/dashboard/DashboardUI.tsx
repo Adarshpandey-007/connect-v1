@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut } from 'lucide-react'
+import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut, Settings, Share2, Mail, MessageCircle, Copy } from 'lucide-react'
 
 export default function DashboardUI({ currentUser }: { currentUser: { id: string, email: string } }) {
   const [activeTab, setActiveTab] = useState<'connections' | 'pending' | 'search'>('connections')
@@ -12,6 +12,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
   const [searchResults, setSearchResults] = useState<any[]>([])
   const [connections, setConnections] = useState<any[]>([])
   const [pendingRequests, setPendingRequests] = useState<any[]>([])
+  const [hasSearched, setHasSearched] = useState(false)
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
   const router = useRouter()
@@ -104,6 +105,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
     if (!searchQuery.trim()) return
 
     setLoading(true)
+    setHasSearched(true)
     const { data, error } = await supabase
       .from('profiles')
       .select('id, username, display_name, email, avatar_url')
@@ -118,6 +120,17 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
   }
 
   const sendRequest = async (friendId: string) => {
+    const { data: existing } = await supabase
+      .from('connections')
+      .select('status')
+      .or(`and(user_id.eq.${currentUser.id},friend_id.eq.${friendId}),and(user_id.eq.${friendId},friend_id.eq.${currentUser.id})`)
+      .maybeSingle()
+
+    if (existing?.status === 'blocked') {
+      toast.error('Cannot connect with this user.')
+      return
+    }
+
     const { error } = await supabase
       .from('connections')
       .insert({ user_id: currentUser.id, friend_id: friendId, status: 'pending' })
@@ -163,6 +176,25 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
     setActiveTab('connections')
   }
 
+  const rejectRequest = async (connectionId: string) => {
+    const { error } = await supabase.from('connections').delete().eq('id', connectionId)
+    if (error) toast.error('Failed to reject request')
+    else { toast.success('Request rejected'); fetchPendingRequests(); }
+  }
+
+  const blockRequest = async (connectionId: string) => {
+    const { error } = await supabase.from('connections').update({ status: 'blocked' }).eq('id', connectionId)
+    if (error) toast.error('Failed to block user')
+    else { toast.success('User blocked'); fetchPendingRequests(); }
+  }
+
+  const removeConnection = async (connectionId: string) => {
+    if (!window.confirm("Are you sure you want to remove this connection?")) return;
+    const { error } = await supabase.from('connections').delete().eq('id', connectionId)
+    if (error) toast.error('Failed to remove connection')
+    else { toast.success('Connection removed'); fetchConnections(); }
+  }
+
   const handleLogout = async () => {
     await supabase.auth.signOut()
     router.push('/login')
@@ -176,16 +208,19 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
           Connect
         </h1>
         <div className="flex items-center gap-4">
-          <span className="text-sm text-gray-400">{currentUser.email}</span>
-          <button onClick={handleLogout} className="text-gray-400 hover:text-white transition">
+          <span className="text-sm text-gray-400 hidden sm:inline">{currentUser.email}</span>
+          <button onClick={() => router.push('/settings')} className="text-gray-400 hover:text-white transition" title="Settings">
+            <Settings size={20} />
+          </button>
+          <button onClick={handleLogout} className="text-gray-400 hover:text-white transition" title="Log Out">
             <LogOut size={20} />
           </button>
         </div>
       </header>
 
-      <div className="flex flex-1 overflow-hidden">
-        {/* Sidebar Nav */}
-        <div className="w-64 border-r border-gray-800 bg-[#161b22] p-4 flex flex-col gap-2">
+      <div className="flex flex-1 overflow-hidden relative">
+        {/* Sidebar Nav (Desktop) */}
+        <div className="hidden md:flex w-64 border-r border-gray-800 bg-[#161b22] p-4 flex-col gap-2">
           <button
             onClick={() => setActiveTab('connections')}
             className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${activeTab === 'connections' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
@@ -210,7 +245,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
         </div>
 
         {/* Main Content Area */}
-        <div className="flex-1 overflow-y-auto p-6">
+        <div className="flex-1 overflow-y-auto p-4 md:p-6 mb-16 md:mb-0">
           {activeTab === 'search' && (
             <div className="max-w-2xl mx-auto">
               <h2 className="text-2xl font-semibold mb-6 text-white">Find New Connections</h2>
@@ -228,22 +263,73 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
               </form>
 
               <div className="space-y-4">
-                {searchResults.map((user) => (
-                  <div key={user.id} className="flex items-center justify-between rounded-xl border border-gray-800 bg-[#161b22] p-4">
-                    <div className="flex items-center gap-4">
-                      <div className="h-12 w-12 rounded-full bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400">
-                        {user.username?.[0]?.toUpperCase() || user.email[0].toUpperCase()}
+                {searchResults.length > 0 ? (
+                  searchResults.map((user) => (
+                    <div key={user.id} className="flex items-center justify-between rounded-xl border border-gray-800 bg-[#161b22] p-4">
+                      <div className="flex items-center gap-4">
+                        <div className="h-12 w-12 rounded-full overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400 shrink-0 border border-gray-700">
+                          {user.avatar_url ? (
+                            <img src={user.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+                          ) : (
+                            user.username?.[0]?.toUpperCase() || user.email[0].toUpperCase()
+                          )}
+                        </div>
+                        <div>
+                          <p className="font-medium text-white">@{user.username || 'unknown'}</p>
+                          <p className="text-sm text-gray-400">{user.display_name || user.email}</p>
+                        </div>
                       </div>
-                      <div>
-                        <p className="font-medium text-white">@{user.username || 'unknown'}</p>
-                        <p className="text-sm text-gray-400">{user.display_name || user.email}</p>
-                      </div>
+                      <button onClick={() => sendRequest(user.id)} className="flex items-center gap-2 rounded-lg bg-gray-800 px-4 py-2 text-sm font-medium hover:bg-gray-700 transition">
+                        <UserPlus size={16} /> Connect
+                      </button>
                     </div>
-                    <button onClick={() => sendRequest(user.id)} className="flex items-center gap-2 rounded-lg bg-gray-800 px-4 py-2 text-sm font-medium hover:bg-gray-700 transition">
-                      <UserPlus size={16} /> Connect
-                    </button>
+                  ))
+                ) : hasSearched && !loading ? (
+                  <div className="rounded-xl border border-blue-900/50 bg-blue-900/10 p-6 text-center">
+                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-500/20 text-blue-400">
+                      <Share2 size={24} />
+                    </div>
+                    <h3 className="mb-2 text-lg font-semibold text-white">Can't find your friend?</h3>
+                    <p className="mb-6 text-sm text-gray-400">
+                      Invite them to Connect using your personal link. They'll be able to create an account and connect with you instantly.
+                    </p>
+                    
+                    <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
+                      <button 
+                        onClick={() => {
+                          const url = `${window.location.origin}/join?ref=${currentUser.email.split('@')[0]}`;
+                          navigator.clipboard.writeText(url);
+                          toast.success('Invite link copied!');
+                        }}
+                        className="flex items-center justify-center gap-2 rounded-lg bg-gray-800 px-4 py-2.5 text-sm font-medium hover:bg-gray-700 transition text-white"
+                      >
+                        <Copy size={16} /> Copy Link
+                      </button>
+                      <button 
+                        onClick={() => {
+                          const url = `${window.location.origin}/join?ref=${currentUser.email.split('@')[0]}`;
+                          window.open(`https://wa.me/?text=Join%20me%20on%20Connect!%20${encodeURIComponent(url)}`, '_blank');
+                        }}
+                        className="flex items-center justify-center gap-2 rounded-lg bg-[#25D366] px-4 py-2.5 text-sm font-medium hover:bg-[#20bd5a] transition text-white"
+                      >
+                        <MessageCircle size={16} /> WhatsApp
+                      </button>
+                      <button 
+                        onClick={() => {
+                          const url = `${window.location.origin}/join?ref=${currentUser.email.split('@')[0]}`;
+                          if (navigator.share) {
+                            navigator.share({ title: 'Join Connect', text: 'Join me on Connect!', url });
+                          } else {
+                            window.open(`mailto:?subject=Join me on Connect&body=Hey! Join me on Connect for private 1-on-1 chats: ${url}`);
+                          }
+                        }}
+                        className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium hover:bg-blue-500 transition text-white"
+                      >
+                        <Share2 size={16} /> Share More
+                      </button>
+                    </div>
                   </div>
-                ))}
+                ) : null}
               </div>
             </div>
           )}
@@ -258,17 +344,27 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                   {pendingRequests.map((req) => (
                     <div key={req.id} className="flex items-center justify-between rounded-xl border border-gray-800 bg-[#161b22] p-4">
                       <div className="flex items-center gap-4">
-                        <div className="h-12 w-12 rounded-full bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400">
-                          {req.profiles.username?.[0]?.toUpperCase() || req.profiles.email[0].toUpperCase()}
+                        <div className="h-12 w-12 rounded-full overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400 shrink-0 border border-gray-700">
+                          {req.profiles.avatar_url ? (
+                            <img src={req.profiles.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+                          ) : (
+                            req.profiles.username?.[0]?.toUpperCase() || req.profiles.email[0].toUpperCase()
+                          )}
                         </div>
                         <div>
                           <p className="font-medium text-white">@{req.profiles.username}</p>
                           <p className="text-sm text-gray-400">wants to connect</p>
                         </div>
                       </div>
-                      <div className="flex items-center gap-2">
-                        <button onClick={() => acceptRequest(req.id, req.user_id)} className="flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-medium text-white hover:bg-blue-700 transition">
+                      <div className="flex flex-col sm:flex-row items-center gap-2">
+                        <button onClick={() => acceptRequest(req.id, req.user_id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 transition">
                           <Check size={16} /> Accept
+                        </button>
+                        <button onClick={() => rejectRequest(req.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-gray-700 px-4 py-2 text-sm font-medium text-white hover:bg-gray-600 transition">
+                          <X size={16} /> Reject
+                        </button>
+                        <button onClick={() => blockRequest(req.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-red-600/20 text-red-500 px-4 py-2 text-sm font-medium hover:bg-red-600/30 transition">
+                          Block
                         </button>
                       </div>
                     </div>
@@ -351,8 +447,12 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                         }}
                       >
                         <div className="relative">
-                          <div className="h-12 w-12 rounded-full bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400">
-                            {conn.friend.username?.[0]?.toUpperCase() || conn.friend.email[0].toUpperCase()}
+                          <div className="h-12 w-12 rounded-full overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400 shrink-0 border border-gray-700">
+                            {conn.friend.avatar_url ? (
+                              <img src={conn.friend.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+                            ) : (
+                              conn.friend.username?.[0]?.toUpperCase() || conn.friend.email[0].toUpperCase()
+                            )}
                           </div>
                           <div className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#161b22] ${isOnline ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-gray-500'}`}></div>
                         </div>
@@ -360,6 +460,13 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                           <p className="font-medium text-white">@{conn.friend.username || 'unknown'}</p>
                           <p className="text-sm text-gray-400 truncate w-32">{conn.friend.display_name || conn.friend.email}</p>
                         </div>
+                        <button 
+                          onClick={(e) => { e.stopPropagation(); removeConnection(conn.id); }}
+                          className="ml-auto text-gray-500 hover:text-red-400 transition"
+                          title="Remove Connection"
+                        >
+                          <X size={18} />
+                        </button>
                       </div>
                     )
                   })}
@@ -368,6 +475,38 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
             </div>
           )}
         </div>
+      </div>
+
+      {/* Mobile Bottom Nav */}
+      <div className="md:hidden fixed bottom-0 left-0 right-0 border-t border-gray-800 bg-[#161b22] flex items-center justify-around p-3 z-50">
+        <button
+          onClick={() => setActiveTab('connections')}
+          className={`flex flex-col items-center gap-1 ${activeTab === 'connections' ? 'text-blue-500' : 'text-gray-400'}`}
+        >
+          <MessageSquare size={24} />
+          <span className="text-[10px] font-medium">Chats</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('pending')}
+          className={`flex flex-col items-center gap-1 relative ${activeTab === 'pending' ? 'text-blue-500' : 'text-gray-400'}`}
+        >
+          <div className="relative">
+            <Clock size={24} />
+            {pendingRequests.length > 0 && (
+              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500 text-[10px] text-white">
+                {pendingRequests.length}
+              </span>
+            )}
+          </div>
+          <span className="text-[10px] font-medium">Pending</span>
+        </button>
+        <button
+          onClick={() => setActiveTab('search')}
+          className={`flex flex-col items-center gap-1 ${activeTab === 'search' ? 'text-blue-500' : 'text-gray-400'}`}
+        >
+          <Search size={24} />
+          <span className="text-[10px] font-medium">Find</span>
+        </button>
       </div>
     </div>
   )

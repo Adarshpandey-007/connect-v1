@@ -114,6 +114,7 @@ export default function LoginPage() {
                 onChange={(e) => setUsername(e.target.value)}
                 className="w-full rounded-lg border border-gray-700 bg-[#0d1117] px-4 py-3 placeholder-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-colors"
                 placeholder="Pick a unique username"
+                autoComplete="username"
                 required={!isLogin}
               />
             </div>
@@ -127,6 +128,7 @@ export default function LoginPage() {
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-lg border border-gray-700 bg-[#0d1117] px-4 py-3 placeholder-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-colors"
               placeholder="Enter your email"
+              autoComplete="email"
               required
             />
           </div>
@@ -139,6 +141,7 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               className="w-full rounded-lg border border-gray-700 bg-[#0d1117] px-4 py-3 placeholder-gray-500 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-colors"
               placeholder={isLogin ? 'Enter your private passcode' : 'Create a secure password'}
+              autoComplete={isLogin ? "current-password" : "new-password"}
               required
             />
           </div>

@@ -664,6 +664,7 @@ export default function Chat({
         <VideoCall 
           currentUser={currentUser} 
           partnerName={partnerName} 
+          conversationId={conversationId}
           onCallStateChange={setIsCallActive}
         />
       </div>
@@ -677,8 +678,12 @@ export default function Chat({
             <button onClick={() => router.push('/')} className="text-gray-400 hover:text-white transition md:hidden">
               <ArrowLeft size={20} />
             </button>
-            <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-gradient-to-tr from-blue-500 to-purple-600 shadow-md flex justify-center items-center font-bold text-white text-lg">
-              {partnerName?.[0]?.toUpperCase()}
+            <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-gray-800 border border-gray-700 shadow-md flex justify-center items-center font-bold text-white text-lg">
+              {friendDetails?.avatar_url ? (
+                <img src={friendDetails.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+              ) : (
+                partnerName?.[0]?.toUpperCase()
+              )}
             </div>
             <div className="flex flex-col">
               <h2 className="text-sm md:text-base font-semibold tracking-tight text-white">{partnerName}</h2>

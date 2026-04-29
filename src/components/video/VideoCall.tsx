@@ -8,6 +8,7 @@ import toast from 'react-hot-toast'
 interface VideoCallProps {
   currentUser: { id: string, email: string }
   partnerName: string
+  conversationId: string
   onCallStateChange?: (isInCall: boolean) => void
 }
 
@@ -20,7 +21,7 @@ const configuration = {
 
 type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'error'
 
-export default function VideoCall({ currentUser, partnerName, onCallStateChange }: VideoCallProps) {
+export default function VideoCall({ currentUser, partnerName, conversationId, onCallStateChange }: VideoCallProps) {
   const [isInCall, setIsInCall] = useState(false)
   const [isReceivingCall, setIsReceivingCall] = useState(false)
   const [callStatus, setCallStatus] = useState<string>('Idle')
@@ -92,7 +93,7 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
       setConnectionStatus(prev => prev === 'disconnected' ? 'reconnecting' : 'connecting')
       
       // 1. Join Signaling Channel - enable broadcast receive & tracking
-      channel = supabase.channel('video_signaling_room', {
+      channel = supabase.channel(`video_signal_${conversationId}`, {
         config: { broadcast: { ack: false } } // REST fallback error fixed by not requiring ACK if not strictly needed
       })
       channelRef.current = channel
@@ -223,7 +224,7 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
       if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
       if (channel) supabase.removeChannel(channel)
     }
-  }, [currentUser.id, isInCall, reconnectTrigger]) // Removed partnerName to prevent channel recreation on name load
+  }, [currentUser.id, isInCall, reconnectTrigger, conversationId]) // Removed partnerName to prevent channel recreation on name load
 
   // Automatically attach streams to video elements
   useEffect(() => {
@@ -280,16 +281,24 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
     }
 
     try {
-      // Stop any existing tracks before grabbing new ones
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach(t => t.stop())
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      // Try video+audio, if fails try audio only (common in local testing with 1 webcam)
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      } catch (mediaErr) {
+        console.warn("Video failed, trying audio only:", mediaErr)
+        stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true })
+        setIsVideoOff(true)
+      }
+      
       setLocalStream(stream)
       localStreamRef.current = stream
       setCallStatus(`Calling ${partnerName}...`)
-      setIsInCall(true) // Shows our own video instantly while ringing
+      setIsInCall(true) 
       
       console.log('Sending broadcast call-request to channel:', channelRef.current)
       await channelRef.current?.send({
@@ -299,23 +308,32 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
       })
     } catch (err: any) {
       console.error(err)
-      toast.error('Unable to access camera/mic: ' + err.message)
+      setIsInCall(false)
+      setCallStatus('Idle')
+      toast.error('Hardware error: Could not access camera or microphone.')
     }
   }
 
   const acceptCall = async () => {
     stopRinging()
     try {
-      // Stop any existing tracks before grabbing new ones
       if (localStreamRef.current) {
         localStreamRef.current.getTracks().forEach(t => t.stop())
       }
 
-      const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      let stream;
+      try {
+        stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true })
+      } catch (mediaErr) {
+        console.warn("Video failed, trying audio only:", mediaErr)
+        stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true })
+        setIsVideoOff(true)
+      }
+
       setLocalStream(stream)
       localStreamRef.current = stream
       setIsReceivingCall(false)
-      setIsInCall(true) // Mount video elements BEFORE offer arrives
+      setIsInCall(true) 
       setCallStatus('Connecting...')
       
       channelRef.current?.send({
@@ -324,7 +342,10 @@ export default function VideoCall({ currentUser, partnerName, onCallStateChange 
         payload: { type: 'call-accept', sender_id: currentUser.id }
       })
     } catch (err: any) {
-      toast.error('Unable to access camera/mic: ' + err.message)
+      console.error("Accept call hardware error:", err)
+      setIsReceivingCall(false)
+      rejectCall() // Auto-reject so the caller isn't left hanging
+      toast.error('Hardware error: Could not access camera or microphone.')
     }
   }
 
