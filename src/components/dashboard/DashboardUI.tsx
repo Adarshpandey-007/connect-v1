@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut, Settings, Share2, Mail, MessageCircle, Copy, Loader2 } from 'lucide-react'
+import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut, Settings, Share2, Mail, MessageCircle, Copy, Loader2, HardDrive } from 'lucide-react'
 
 export default function DashboardUI({ currentUser }: { currentUser: { id: string, email: string } }) {
   const [activeTab, setActiveTab] = useState<'connections' | 'groups' | 'pending' | 'search'>('connections')
@@ -342,6 +342,12 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
             className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${activeTab === 'groups' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
           >
             <Users size={18} /> My Groups
+          </button>
+          <button
+            onClick={() => router.push('/vault')}
+            className="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium text-gray-400 hover:bg-gray-800 hover:text-gray-200 transition-colors"
+          >
+            <HardDrive size={18} /> My Vault
           </button>
           <button
             onClick={() => setActiveTab('pending')}
@@ -794,6 +800,13 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
         >
           <Users size={24} />
           <span className="text-[10px] font-medium">Groups</span>
+        </button>
+        <button
+          onClick={() => router.push('/vault')}
+          className="flex flex-col items-center gap-1 text-gray-400"
+        >
+          <HardDrive size={24} />
+          <span className="text-[10px] font-medium">Vault</span>
         </button>
         <button
           onClick={() => setActiveTab('pending')}

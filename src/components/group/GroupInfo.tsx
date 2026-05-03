@@ -3,7 +3,7 @@
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import toast from 'react-hot-toast'
-import { X, Pencil, Video, UserPlus, Search, Shield, LogOut, Trash2, Check, Crown, Link2, Loader2, ChevronRight } from 'lucide-react'
+import { X, Pencil, Video, UserPlus, Search, Shield, LogOut, Trash2, Check, Crown, Link2, Loader2, ChevronRight, HardDrive } from 'lucide-react'
 
 type Member = {
   user_id: string
@@ -283,6 +283,10 @@ export default function GroupInfo({
                 <button onClick={() => { setShowAddMember(true); fetchConnections(); }} className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-800 bg-[#161b22] hover:border-gray-600 transition min-w-[72px]">
                   <UserPlus size={22} className="text-blue-400" />
                   <span className="text-[11px] text-gray-400 font-medium">Add</span>
+                </button>
+                <button onClick={() => window.location.href = `/group/${groupId}/vault`} className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-800 bg-[#161b22] hover:border-gray-600 transition min-w-[72px]">
+                  <HardDrive size={22} className="text-yellow-400" />
+                  <span className="text-[11px] text-gray-400 font-medium">Vault</span>
                 </button>
                 <button onClick={copyInviteLink} className="flex flex-col items-center gap-1.5 p-3 rounded-xl border border-gray-800 bg-[#161b22] hover:border-gray-600 transition min-w-[72px]">
                   <Link2 size={22} className="text-purple-400" />

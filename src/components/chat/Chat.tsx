@@ -7,6 +7,7 @@ import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import VideoCall from '../video/VideoCall'
 import GroupInfo from '../group/GroupInfo'
+import ContactInfo from './ContactInfo'
 import EmojiPicker from 'emoji-picker-react'
 import { GiphyFetch } from '@giphy/js-fetch-api'
 import { Grid } from '@giphy/react-components'
@@ -54,6 +55,7 @@ export default function Chat({
   const router = useRouter()
   
   const [partnerName, setPartnerName] = useState(friendDetails?.name || friendDetails?.username || friendDetails?.display_name || friendDetails?.email?.split('@')[0] || 'Partner')
+  const [partnerId] = useState(friendDetails?.id)
   const [newMessage, setNewMessage] = useState('')
   const [isUploading, setIsUploading] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
@@ -70,6 +72,7 @@ export default function Chat({
   const [isSyncing, setIsSyncing] = useState(false)
   const [showNewMessagesBtn, setShowNewMessagesBtn] = useState(false)
   const [showGroupInfo, setShowGroupInfo] = useState(false)
+  const [showContactInfo, setShowContactInfo] = useState(false)
 
   const [supabase] = useState(() => createClient())
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -80,6 +83,8 @@ export default function Chat({
   const lastMessageTimeRef = useRef<string | null>(null)
   const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const autoReconnectRef = useRef(autoReconnect)
+
+  const startVideoCall = () => setIsCallActive(true)
 
   useEffect(() => {
     autoReconnectRef.current = autoReconnect
@@ -708,15 +713,6 @@ export default function Chat({
     }
   }
 
-  const handleLogout = async () => {
-    try {
-      await supabase.auth.signOut()
-      window.location.href = '/login'
-    } catch (error) {
-      toast.error('Failed to log out')
-    }
-  }
-
   return (
     <div className={`flex w-full h-[100dvh] md:h-[90vh] ${isCallActive ? 'flex-col md:flex-row gap-0 md:gap-4' : 'flex-col'}`}>
       {/* Video Section (conditionally takes width on desktop if active) */}
@@ -740,8 +736,8 @@ export default function Chat({
               <ArrowLeft size={20} />
             </button>
             <div 
-              className={`flex items-center gap-3 ${isGroup ? 'cursor-pointer hover:opacity-80 transition' : ''}`}
-              onClick={() => isGroup && setShowGroupInfo(true)}
+              className={`flex items-center gap-3 cursor-pointer group/header hover:bg-[#161b22] px-3 py-1.5 -ml-3 rounded-xl transition`}
+              onClick={() => isGroup ? setShowGroupInfo(true) : setShowContactInfo(true)}
             >
               <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-gray-800 border border-gray-700 shadow-md flex justify-center items-center font-bold text-white text-lg">
                 {friendDetails?.avatar_url ? (
@@ -1135,8 +1131,19 @@ export default function Chat({
           groupId={conversationId}
           currentUser={currentUser}
           onClose={() => setShowGroupInfo(false)}
-          onStartCall={() => setIsCallActive(true)}
+          onStartCall={startVideoCall}
           isVisible={showGroupInfo}
+        />
+      )}
+
+      {/* Contact Info Panel */}
+      {showContactInfo && !isGroup && (
+        <ContactInfo
+          partnerId={partnerId || ''}
+          partnerName={partnerName}
+          currentUser={currentUser}
+          onClose={() => setShowContactInfo(false)}
+          onStartCall={startVideoCall}
         />
       )}
     </div>
