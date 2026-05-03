@@ -2,10 +2,11 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, LogOut, User as UserIcon, ArrowLeft } from 'lucide-react'
+import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, LogOut, User as UserIcon, ArrowLeft, Check, CheckCheck, ArrowDown } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import VideoCall from '../video/VideoCall'
+import GroupInfo from '../group/GroupInfo'
 import EmojiPicker from 'emoji-picker-react'
 import { GiphyFetch } from '@giphy/js-fetch-api'
 import { Grid } from '@giphy/react-components'
@@ -20,20 +21,24 @@ type Message = {
   file_url: string | null
   created_at: string
   status?: 'sent' | 'delivered' | 'read'
-  profiles?: { email?: string, display_name?: string }
+  profiles?: { email?: string, display_name?: string, avatar_url?: string, username?: string }
   syncStatus?: 'pending' | 'sent' | 'failed'
 }
 
 export default function Chat({ 
   currentUser, 
   conversationId, 
-  friendDetails 
+  friendDetails,
+  isGroup = false
 }: { 
   currentUser: { id: string, email: string }, 
   conversationId: string, 
-  friendDetails: any 
+  friendDetails: any,
+  isGroup?: boolean
 }) {
   const [messages, setMessages] = useState<Message[]>([])
+  const tableName = isGroup ? 'group_messages' : 'messages'
+  const filterCol = isGroup ? 'group_id' : 'conversation_id'
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting')
   const [offlineQueue, setOfflineQueue] = useState<Message[]>([])
   const [autoReconnect, setAutoReconnect] = useState(false)
@@ -48,7 +53,7 @@ export default function Chat({
   
   const router = useRouter()
   
-  const [partnerName, setPartnerName] = useState(friendDetails?.username || friendDetails?.display_name || friendDetails?.email?.split('@')[0] || 'Partner')
+  const [partnerName, setPartnerName] = useState(friendDetails?.name || friendDetails?.username || friendDetails?.display_name || friendDetails?.email?.split('@')[0] || 'Partner')
   const [newMessage, setNewMessage] = useState('')
   const [isUploading, setIsUploading] = useState(false)
   const [isRecording, setIsRecording] = useState(false)
@@ -62,6 +67,9 @@ export default function Chat({
   const [stagedGifUrl, setStagedGifUrl] = useState<string | null>(null)
   const [imagePreviewUrl, setImagePreviewUrl] = useState<string | null>(null)
   const [showProfileMenu, setShowProfileMenu] = useState(false)
+  const [isSyncing, setIsSyncing] = useState(false)
+  const [showNewMessagesBtn, setShowNewMessagesBtn] = useState(false)
+  const [showGroupInfo, setShowGroupInfo] = useState(false)
 
   const [supabase] = useState(() => createClient())
   const messagesEndRef = useRef<HTMLDivElement>(null)
@@ -87,9 +95,9 @@ export default function Chat({
     // 1. Fetch initial message history
     const fetchMessages = async () => {
       const { data, error } = await supabase
-        .from('messages')
+        .from(tableName)
         .select('*, profiles(email, display_name)')
-        .eq('conversation_id', conversationId)
+        .eq(filterCol, conversationId)
         .order('created_at', { ascending: false }) // Fetch descending
         .limit(20)
       
@@ -116,7 +124,7 @@ export default function Chat({
         .channel(`chat_room_${conversationId}`)
         .on(
           'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` },
+          { event: 'INSERT', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
           (payload) => {
             const newMsg = payload.new as any
             if (newMsg.created_at) {
@@ -127,7 +135,7 @@ export default function Chat({
             
             // Mark incoming as read if we are looking at the screen
             if (document.visibilityState === 'visible') {
-              supabase.from('messages').update({ status: 'read' }).eq('id', newMsg.id).then()
+              supabase.from(tableName).update({ status: 'read' }).eq('id', newMsg.id).then()
             }
 
             setMessages((prev) => {
@@ -138,7 +146,7 @@ export default function Chat({
         )
         .on(
           'postgres_changes',
-          { event: 'UPDATE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` },
+          { event: 'UPDATE', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
           (payload) => {
             const updatedMsg = payload.new as any
             setMessages(prev => prev.map(m => m.id === updatedMsg.id ? { ...m, ...updatedMsg } : m))
@@ -146,7 +154,7 @@ export default function Chat({
         )
         .on(
           'postgres_changes',
-          { event: 'DELETE', schema: 'public', table: 'messages', filter: `conversation_id=eq.${conversationId}` },
+          { event: 'DELETE', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
           (payload) => {
             const oldMsg = payload.old as any
             if (oldMsg && oldMsg.id) {
@@ -174,9 +182,9 @@ export default function Chat({
 
             // Mark all unread from partner as read on connection
             supabase
-              .from('messages')
+              .from(tableName)
               .update({ status: 'read' })
-              .eq('conversation_id', conversationId)
+              .eq(filterCol, conversationId)
               .neq('sender_id', currentUser.id)
               .eq('status', 'sent')
               .then()
@@ -224,15 +232,21 @@ export default function Chat({
 
   // Pagination Handler
   const handleScroll = async () => {
+    if (scrollContainerRef.current) {
+       const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current
+       if (scrollHeight - scrollTop - clientHeight <= 20) {
+          setShowNewMessagesBtn(false)
+       }
+    }
     if (!scrollContainerRef.current || isLoadingMore || !hasMoreMessages) return
     if (scrollContainerRef.current.scrollTop === 0 && messages.length > 0) {
       // Reached top, fetch more
       setIsLoadingMore(true)
       const oldestMsg = messages[0]
       const { data, error } = await supabase
-        .from('messages')
+        .from(tableName)
         .select('*, profiles(email, display_name)')
-        .eq('conversation_id', conversationId)
+        .eq(filterCol, conversationId)
         .lt('created_at', oldestMsg.created_at)
         .order('created_at', { ascending: false })
         .limit(20)
@@ -255,6 +269,52 @@ export default function Chat({
     }
   }
 
+  useEffect(() => {
+    const handleVisibilityChange = async () => {
+      if (document.visibilityState === 'visible') {
+        setIsSyncing(true)
+        if (lastMessageTimeRef.current) {
+          const { data } = await supabase
+            .from(tableName)
+            .select('*, profiles(email, display_name)')
+            .eq(filterCol, conversationId)
+            .gt('created_at', lastMessageTimeRef.current)
+            .order('created_at', { ascending: true })
+
+          if (data && data.length > 0) {
+             setMessages(prev => {
+               const newMsgs = data.filter((d: any) => !prev.some(m => m.id === d.id)) as any
+               return [...prev, ...newMsgs]
+             })
+             lastMessageTimeRef.current = data[data.length - 1].created_at
+             
+             if (scrollContainerRef.current) {
+               const { scrollTop, scrollHeight, clientHeight } = scrollContainerRef.current
+               if (scrollHeight - scrollTop - clientHeight > 100) {
+                 setShowNewMessagesBtn(true)
+               } else {
+                 setTimeout(() => {
+                   messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' })
+                 }, 100)
+               }
+             }
+          }
+        }
+        await supabase
+          .from(tableName)
+          .update({ status: 'read' })
+          .eq(filterCol, conversationId)
+          .neq('sender_id', currentUser.id)
+          .eq('status', 'sent')
+        
+        setTimeout(() => setIsSyncing(false), 1500)
+      }
+    }
+
+    document.addEventListener('visibilitychange', handleVisibilityChange)
+    return () => document.removeEventListener('visibilitychange', handleVisibilityChange)
+  }, [conversationId, currentUser.id, supabase])
+
   // Queue flush and missing message fetch effect
   useEffect(() => {
     if (connectionStatus === 'connected') {
@@ -262,9 +322,9 @@ export default function Chat({
       const fetchMissing = async () => {
         if (!lastMessageTimeRef.current) return
         const { data, error } = await supabase
-          .from('messages')
+          .from(tableName)
           .select('*, profiles(email, display_name)')
-          .eq('conversation_id', conversationId)
+          .eq(filterCol, conversationId)
           .gt('created_at', lastMessageTimeRef.current)
           .order('created_at', { ascending: true })
 
@@ -284,8 +344,8 @@ export default function Chat({
           const currentQueue = [...offlineQueue]
           setOfflineQueue([])
           for (const pendingMsg of currentQueue) {
-             const { data, error } = await supabase.from('messages').insert({
-                conversation_id: conversationId,
+             const { data, error } = await supabase.from(tableName).insert({
+                [filterCol]: conversationId,
                 sender_id: pendingMsg.sender_id,
                 content: pendingMsg.content,
                 type: pendingMsg.type,
@@ -315,9 +375,9 @@ export default function Chat({
       // In Supabase, you must pass a filter to delete(). 
       // Deleting all messages matching any ID type (like gt a long time ago, or neq undefined):
       const { error } = await supabase
-        .from('messages')
+        .from(tableName)
         .delete()
-        .eq('conversation_id', conversationId)
+        .eq(filterCol, conversationId)
       
       if (error) throw error;
       
@@ -374,8 +434,8 @@ export default function Chat({
           .from('chat-attachments')
           .getPublicUrl(filePath)
 
-        const { data, error } = await supabase.from('messages').insert({
-          conversation_id: conversationId,
+        const { data, error } = await supabase.from(tableName).insert({
+          [filterCol]: conversationId,
           sender_id: currentUser.id,
           content: content, // Can act as a caption now
           type: 'image',
@@ -409,8 +469,8 @@ export default function Chat({
       cancelStagedImage()
 
       try {
-        const { data, error } = await supabase.from('messages').insert({
-          conversation_id: conversationId,
+        const { data, error } = await supabase.from(tableName).insert({
+          [filterCol]: conversationId,
           sender_id: currentUser.id,
           content: content,
           type: 'image',
@@ -448,8 +508,8 @@ export default function Chat({
       return
     }
 
-    const { data, error } = await supabase.from('messages').insert({
-      conversation_id: conversationId,
+    const { data, error } = await supabase.from(tableName).insert({
+      [filterCol]: conversationId,
       sender_id: currentUser.id,
       content: content,
       type: 'text'
@@ -522,8 +582,8 @@ export default function Chat({
             .from('chat-attachments')
             .getPublicUrl(filePath)
 
-          await supabase.from('messages').insert({
-            conversation_id: conversationId,
+          await supabase.from(tableName).insert({
+            [filterCol]: conversationId,
             sender_id: currentUser.id,
             content: 'Voice Note',
             type: 'audio',
@@ -664,8 +724,9 @@ export default function Chat({
         <VideoCall 
           currentUser={currentUser} 
           partnerName={partnerName} 
-          conversationId={conversationId}
-          onCallStateChange={setIsCallActive}
+          conversationId={conversationId} 
+          onCallStateChange={setIsCallActive} 
+          isGroup={isGroup}
         />
       </div>
       
@@ -678,36 +739,50 @@ export default function Chat({
             <button onClick={() => router.push('/')} className="text-gray-400 hover:text-white transition md:hidden">
               <ArrowLeft size={20} />
             </button>
-            <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-gray-800 border border-gray-700 shadow-md flex justify-center items-center font-bold text-white text-lg">
-              {friendDetails?.avatar_url ? (
-                <img src={friendDetails.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
-              ) : (
-                partnerName?.[0]?.toUpperCase()
-              )}
-            </div>
-            <div className="flex flex-col">
-              <h2 className="text-sm md:text-base font-semibold tracking-tight text-white">{partnerName}</h2>
-              <p className="text-[10px] md:text-xs flex items-center gap-1 mt-0.5">
-                <span className={`w-2 h-2 rounded-full ${
-                  connectionStatus === 'connected' ? 'bg-green-500 animate-pulse' :
-                  connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'bg-yellow-500 animate-pulse' :
-                  'bg-red-500'
-                }`}></span>
-                <span className={`${
-                  connectionStatus === 'connected' ? 'text-green-400' :
-                  connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'text-yellow-400' :
-                  'text-red-400'
-                }`}>
-                  {connectionStatus === 'connected' ? 'Connected' :
-                   connectionStatus === 'reconnecting' ? 'Reconnecting...' :
-                   connectionStatus === 'connecting' ? 'Connecting...' :
-                   'Offline'}
-                </span>
-              </p>
+            <div 
+              className={`flex items-center gap-3 ${isGroup ? 'cursor-pointer hover:opacity-80 transition' : ''}`}
+              onClick={() => isGroup && setShowGroupInfo(true)}
+            >
+              <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-gray-800 border border-gray-700 shadow-md flex justify-center items-center font-bold text-white text-lg">
+                {friendDetails?.avatar_url ? (
+                  <img src={friendDetails.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+                ) : isGroup ? (
+                  <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                    {partnerName?.[0]?.toUpperCase()}
+                  </div>
+                ) : (
+                  partnerName?.[0]?.toUpperCase()
+                )}
+              </div>
+              <div className="flex flex-col">
+                <h2 className="text-sm md:text-base font-semibold tracking-tight text-white">{partnerName}</h2>
+                <p className="text-[10px] md:text-xs flex items-center gap-1 mt-0.5">
+                  <span className={`w-2 h-2 rounded-full ${
+                    connectionStatus === 'connected' ? 'bg-green-500 animate-pulse' :
+                    connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'bg-yellow-500 animate-pulse' :
+                    'bg-red-500'
+                  }`}></span>
+                  <span className={`${
+                    connectionStatus === 'connected' ? 'text-green-400' :
+                    connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'text-yellow-400' :
+                    'text-red-400'
+                  }`}>
+                    {connectionStatus === 'connected' ? 'Connected' :
+                     connectionStatus === 'reconnecting' ? 'Reconnecting...' :
+                     connectionStatus === 'connecting' ? 'Connecting...' :
+                     'Offline'}
+                  </span>
+                </p>
+              </div>
             </div>
           </div>
           
           <div className="flex items-center justify-end flex-wrap gap-2 flex-1">
+            {isSyncing && (
+               <div className="flex items-center gap-1.5 bg-blue-900/40 text-blue-400 text-[10px] md:text-xs px-2 py-1 rounded-full animate-pulse border border-blue-800 transition-all duration-300">
+                 <Loader2 size={12} className="animate-spin" /> Syncing
+               </div>
+            )}
             <label className="flex items-center gap-2 text-[10px] md:text-xs text-gray-400 cursor-pointer hover:text-gray-300">
               <span className="hidden sm:inline">Auto-Connect</span>
               <div className="relative inline-flex items-center cursor-pointer">
@@ -783,24 +858,35 @@ export default function Chat({
           })
 
           return (
-            <div key={msg.id} className={`flex flex-col ${isMe ? 'items-end' : 'items-start'} ${isConsecutive ? 'mt-1' : 'mt-4'}`}>
-              {!isConsecutive && (
-                <div className={`flex items-baseline gap-2 mb-1 px-1 ${isMe ? 'flex-row-reverse' : ''}`}>
-                  <span className="text-[11px] sm:text-[13px] font-medium text-slate-400/90">
-                    {isMe ? 'You' : msg.profiles?.display_name || msg.profiles?.email?.split('@')[0] || partnerName}
-                  </span>
-                  <span className="text-[9px] sm:text-[10px] text-slate-500/80 font-medium">
-                    {msgTime !== 'Invalid Date' ? msgTime : ''}
-                  </span>
+            <div key={msg.id} className={`flex ${isMe ? 'flex-row-reverse' : 'flex-row'} items-end gap-2 ${isConsecutive ? 'mt-1' : 'mt-4'}`}>
+              {/* Group Chat Avatar */}
+              {isGroup && !isMe && (
+                <div className="w-6 h-6 rounded-full overflow-hidden bg-gray-800 flex-shrink-0 mb-1 flex items-center justify-center text-[10px] font-bold border border-gray-700">
+                  {msg.profiles?.avatar_url ? (
+                    <img src={msg.profiles.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
+                  ) : (
+                    msg.profiles?.username?.[0]?.toUpperCase() || msg.profiles?.email?.[0]?.toUpperCase() || 'U'
+                  )}
                 </div>
               )}
-              <div 
-                className={`max-w-[90%] sm:max-w-[85%] md:max-w-[75%] px-3 sm:px-4 py-2 sm:py-2.5 shadow-sm text-sm sm:text-[15px] leading-relaxed tracking-wide ${
-                  isMe 
-                    ? `bg-gradient-to-tr from-blue-600 to-blue-500 text-white ${isConsecutive ? 'rounded-2xl rounded-tr-md rounded-br-md' : 'rounded-2xl rounded-br-sm'}` 
-                    : `bg-[#1c2128] text-slate-100 border border-[#30363d] ${isConsecutive ? 'rounded-2xl rounded-tl-md rounded-bl-md' : 'rounded-2xl rounded-bl-sm'}`
-                } ${msg.syncStatus === 'pending' ? 'opacity-70' : ''} break-words word-break-break-word whitespace-pre-wrap`}
-              >
+              <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
+                {!isConsecutive && (
+                  <div className={`flex items-baseline gap-2 mb-1 px-1 ${isMe ? 'flex-row-reverse' : ''}`}>
+                    <span className="text-[11px] sm:text-[13px] font-medium text-slate-400/90">
+                      {isMe ? 'You' : msg.profiles?.display_name || msg.profiles?.email?.split('@')[0] || partnerName}
+                    </span>
+                    <span className="text-[9px] sm:text-[10px] text-slate-500/80 font-medium">
+                      {msgTime !== 'Invalid Date' ? msgTime : ''}
+                    </span>
+                  </div>
+                )}
+                <div 
+                  className={`max-w-[90%] sm:max-w-[85%] md:max-w-[75%] px-3 sm:px-4 py-2 sm:py-2.5 shadow-sm text-sm sm:text-[15px] leading-relaxed tracking-wide ${
+                    isMe 
+                      ? `bg-gradient-to-tr from-blue-600 to-blue-500 text-white ${isConsecutive ? 'rounded-2xl rounded-tr-md rounded-br-md' : 'rounded-2xl rounded-br-sm'}` 
+                      : `bg-[#1c2128] text-slate-100 border border-[#30363d] ${isConsecutive ? 'rounded-2xl rounded-tl-md rounded-bl-md' : 'rounded-2xl rounded-bl-sm'}`
+                  } ${msg.syncStatus === 'pending' ? 'opacity-70' : ''} break-words word-break-break-word whitespace-pre-wrap`}
+                >
                 {renderMessageContent(msg)}
                 {isMe && (
                   <div className="flex justify-end mt-1 opacity-80 gap-1 items-center">
@@ -810,12 +896,19 @@ export default function Chat({
                         {msg.syncStatus === 'failed' && <><AlertCircle size={10} className="text-red-300" /> Failed</>}
                       </span>
                     ) : (
-                      <span className="text-[10px] italic">
-                        {msg.status === 'read' ? 'Read' : msg.status === 'delivered' ? 'Delivered' : 'Sent'}
+                      <span className="text-[10px] flex items-center">
+                        {msg.status === 'read' ? (
+                          <CheckCheck size={14} className="text-blue-400" />
+                        ) : msg.status === 'delivered' ? (
+                          <CheckCheck size={14} className="text-gray-400" />
+                        ) : (
+                          <Check size={14} className="text-gray-400" />
+                        )}
                       </span>
                     )}
                   </div>
                 )}
+                </div>
               </div>
             </div>
           )
@@ -832,6 +925,17 @@ export default function Chat({
 
       {/* Input Area */}
       <div className="bg-[#161b22] p-4 border-t border-gray-800 relative">
+        {showNewMessagesBtn && (
+          <button 
+            onClick={() => {
+               messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+               setShowNewMessagesBtn(false);
+            }}
+            className="absolute -top-12 left-1/2 transform -translate-x-1/2 bg-blue-600 hover:bg-blue-500 text-white rounded-full px-4 py-1.5 shadow-lg flex items-center gap-2 text-xs font-medium z-20 animate-bounce transition-all duration-300"
+          >
+            <ArrowDown size={14} /> New Messages
+          </button>
+        )}
         {/* Staged Image/GIF Preview */}
         {(stagedImage || stagedGifUrl) && imagePreviewUrl && (
           <div className="relative inline-block mb-3 p-2 bg-[#0d1117] rounded-xl border border-gray-700">
@@ -1024,6 +1128,17 @@ export default function Chat({
         </form>
       </div>
       </div>
+
+      {/* Group Info Panel */}
+      {isGroup && (
+        <GroupInfo
+          groupId={conversationId}
+          currentUser={currentUser}
+          onClose={() => setShowGroupInfo(false)}
+          onStartCall={() => setIsCallActive(true)}
+          isVisible={showGroupInfo}
+        />
+      )}
     </div>
   )
 }

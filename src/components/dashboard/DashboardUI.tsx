@@ -4,14 +4,20 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut, Settings, Share2, Mail, MessageCircle, Copy } from 'lucide-react'
+import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut, Settings, Share2, Mail, MessageCircle, Copy, Loader2 } from 'lucide-react'
 
 export default function DashboardUI({ currentUser }: { currentUser: { id: string, email: string } }) {
-  const [activeTab, setActiveTab] = useState<'connections' | 'pending' | 'search'>('connections')
+  const [activeTab, setActiveTab] = useState<'connections' | 'groups' | 'pending' | 'search'>('connections')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<any[]>([])
   const [connections, setConnections] = useState<any[]>([])
+  const [groups, setGroups] = useState<any[]>([])
   const [pendingRequests, setPendingRequests] = useState<any[]>([])
+  const [pendingGroupInvites, setPendingGroupInvites] = useState<any[]>([])
+  const [isCreatingGroup, setIsCreatingGroup] = useState(false)
+  const [groupName, setGroupName] = useState('')
+  const [selectedFriends, setSelectedFriends] = useState<string[]>([])
+  const [groupCreateStep, setGroupCreateStep] = useState(1)
   const [hasSearched, setHasSearched] = useState(false)
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
@@ -21,6 +27,8 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
   useEffect(() => {
     fetchConnections()
     fetchPendingRequests()
+    fetchGroups()
+    fetchPendingGroupInvites()
 
     // Initialize Supabase Presence
     const channel = supabase.channel('online-users')
@@ -84,7 +92,9 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
     if (!err1 && !err2) {
       const formattedInitiated = initiated?.map(c => ({ id: c.id, friendId: c.friend_id, friend: c.profiles })) || []
       const formattedReceived = received?.map(c => ({ id: c.id, friendId: c.user_id, friend: c.profiles })) || []
-      setConnections([...formattedInitiated, ...formattedReceived])
+      const allConns = [...formattedInitiated, ...formattedReceived]
+      const uniqueConns = Array.from(new Map(allConns.map(item => [item.friendId, item])).values())
+      setConnections(uniqueConns)
     }
   }
 
@@ -98,6 +108,106 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
     if (!error && data) {
       setPendingRequests(data)
     }
+  }
+
+  const fetchGroups = async () => {
+    const { data, error } = await supabase
+      .from('group_members')
+      .select('groups(id, name, avatar_url, created_by)')
+      .eq('user_id', currentUser.id)
+      .eq('status', 'accepted')
+
+    if (!error && data) {
+      setGroups(data.map((m: any) => m.groups).filter(Boolean))
+    }
+  }
+
+  const fetchPendingGroupInvites = async () => {
+    const { data, error } = await supabase
+      .from('group_members')
+      .select('group_id, groups(id, name, avatar_url, created_by, created_at)')
+      .eq('user_id', currentUser.id)
+      .eq('status', 'pending')
+
+    if (!error && data) {
+      setPendingGroupInvites(data.map((m: any) => m.groups).filter(Boolean))
+    }
+  }
+
+  const acceptGroupInvite = async (groupId: string) => {
+    const { error } = await supabase
+      .from('group_members')
+      .update({ status: 'accepted' })
+      .eq('group_id', groupId)
+      .eq('user_id', currentUser.id)
+    if (error) toast.error('Failed to accept invite')
+    else {
+      toast.success('Joined the group!')
+      fetchPendingGroupInvites()
+      fetchGroups()
+    }
+  }
+
+  const rejectGroupInvite = async (groupId: string) => {
+    const { error } = await supabase
+      .from('group_members')
+      .delete()
+      .eq('group_id', groupId)
+      .eq('user_id', currentUser.id)
+    if (error) toast.error('Failed to reject invite')
+    else {
+      toast.success('Invite declined')
+      fetchPendingGroupInvites()
+    }
+  }
+
+  const handleCreateGroup = async () => {
+    if (!groupName.trim()) {
+      toast.error('Group name is required')
+      return
+    }
+    
+    setLoading(true)
+    const groupId = crypto.randomUUID()
+    
+    // 1. Create the Group
+    const { error: groupError } = await supabase
+      .from('groups')
+      .insert({
+        id: groupId,
+        name: groupName.trim(),
+        created_by: currentUser.id
+      })
+      
+    if (groupError) {
+      toast.error('Failed to create group')
+      setLoading(false)
+      return
+    }
+    
+    // 2. Add members (creator = accepted, friends = pending invite)
+    const members = [
+      { group_id: groupId, user_id: currentUser.id, role: 'admin', status: 'accepted' },
+      ...selectedFriends.map(id => ({ group_id: groupId, user_id: id, role: 'member', status: 'pending' }))
+    ]
+    
+    const { error: membersError } = await supabase
+      .from('group_members')
+      .insert(members)
+      
+    if (membersError) {
+      toast.error('Group created but failed to add some members')
+    } else {
+      toast.success('Group created successfully!')
+    }
+    
+    setLoading(false)
+    setIsCreatingGroup(false)
+    setGroupName('')
+    setSelectedFriends([])
+    setGroupCreateStep(1)
+    fetchGroups()
+    setActiveTab('groups')
   }
 
   const handleSearch = async (e: React.FormEvent) => {
@@ -228,12 +338,18 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
             <MessageSquare size={18} /> My Connections
           </button>
           <button
+            onClick={() => setActiveTab('groups')}
+            className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${activeTab === 'groups' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
+          >
+            <Users size={18} /> My Groups
+          </button>
+          <button
             onClick={() => setActiveTab('pending')}
             className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${activeTab === 'pending' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
           >
             <Clock size={18} /> Pending Requests
-            {pendingRequests.length > 0 && (
-              <span className="ml-auto rounded-full bg-blue-500 px-2 py-0.5 text-xs text-white">{pendingRequests.length}</span>
+            {(pendingRequests.length + pendingGroupInvites.length) > 0 && (
+              <span className="ml-auto rounded-full bg-blue-500 px-2 py-0.5 text-xs text-white">{pendingRequests.length + pendingGroupInvites.length}</span>
             )}
           </button>
           <button
@@ -337,38 +453,78 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
           {activeTab === 'pending' && (
             <div className="max-w-2xl mx-auto">
               <h2 className="text-2xl font-semibold mb-6 text-white">Pending Requests</h2>
-              {pendingRequests.length === 0 ? (
-                <p className="text-gray-500">No pending connection requests.</p>
+              {pendingRequests.length === 0 && pendingGroupInvites.length === 0 ? (
+                <p className="text-gray-500">No pending requests or invites.</p>
               ) : (
-                <div className="space-y-4">
-                  {pendingRequests.map((req) => (
-                    <div key={req.id} className="flex items-center justify-between rounded-xl border border-gray-800 bg-[#161b22] p-4">
-                      <div className="flex items-center gap-4">
-                        <div className="h-12 w-12 rounded-full overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400 shrink-0 border border-gray-700">
-                          {req.profiles.avatar_url ? (
-                            <img src={req.profiles.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
-                          ) : (
-                            req.profiles.username?.[0]?.toUpperCase() || req.profiles.email[0].toUpperCase()
-                          )}
+                <div className="space-y-6">
+                  {/* Connection Requests */}
+                  {pendingRequests.length > 0 && (
+                    <div className="space-y-4">
+                      <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide">Connection Requests</h3>
+                      {pendingRequests.map((req) => (
+                        <div key={req.id} className="flex items-center justify-between rounded-xl border border-gray-800 bg-[#161b22] p-4">
+                          <div className="flex items-center gap-4">
+                            <div className="h-12 w-12 rounded-full overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400 shrink-0 border border-gray-700">
+                              {req.profiles.avatar_url ? (
+                                <img src={req.profiles.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+                              ) : (
+                                req.profiles.username?.[0]?.toUpperCase() || req.profiles.email[0].toUpperCase()
+                              )}
+                            </div>
+                            <div>
+                              <p className="font-medium text-white">@{req.profiles.username}</p>
+                              <p className="text-sm text-gray-400">wants to connect</p>
+                            </div>
+                          </div>
+                          <div className="flex flex-col sm:flex-row items-center gap-2">
+                            <button onClick={() => acceptRequest(req.id, req.user_id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 transition">
+                              <Check size={16} /> Accept
+                            </button>
+                            <button onClick={() => rejectRequest(req.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-gray-700 px-4 py-2 text-sm font-medium text-white hover:bg-gray-600 transition">
+                              <X size={16} /> Reject
+                            </button>
+                            <button onClick={() => blockRequest(req.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-red-600/20 text-red-500 px-4 py-2 text-sm font-medium hover:bg-red-600/30 transition">
+                              Block
+                            </button>
+                          </div>
                         </div>
-                        <div>
-                          <p className="font-medium text-white">@{req.profiles.username}</p>
-                          <p className="text-sm text-gray-400">wants to connect</p>
-                        </div>
-                      </div>
-                      <div className="flex flex-col sm:flex-row items-center gap-2">
-                        <button onClick={() => acceptRequest(req.id, req.user_id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 transition">
-                          <Check size={16} /> Accept
-                        </button>
-                        <button onClick={() => rejectRequest(req.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-gray-700 px-4 py-2 text-sm font-medium text-white hover:bg-gray-600 transition">
-                          <X size={16} /> Reject
-                        </button>
-                        <button onClick={() => blockRequest(req.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-red-600/20 text-red-500 px-4 py-2 text-sm font-medium hover:bg-red-600/30 transition">
-                          Block
-                        </button>
-                      </div>
+                      ))}
                     </div>
-                  ))}
+                  )}
+
+                  {/* Group Invites */}
+                  {pendingGroupInvites.length > 0 && (
+                    <div className="space-y-4">
+                      <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide">Group Invites</h3>
+                      {pendingGroupInvites.map((group) => (
+                        <div key={group.id} className="flex items-center justify-between rounded-xl border border-gray-800 bg-[#161b22] p-4">
+                          <div className="flex items-center gap-4">
+                            <div className="h-12 w-12 rounded-2xl overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-white shrink-0 border border-gray-700">
+                              {group.avatar_url ? (
+                                <img src={group.avatar_url} alt="Group" className="h-full w-full object-cover" />
+                              ) : (
+                                <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                                  {group.name?.[0]?.toUpperCase()}
+                                </div>
+                              )}
+                            </div>
+                            <div>
+                              <p className="font-medium text-white">{group.name}</p>
+                              <p className="text-sm text-gray-400">invited you to join</p>
+                            </div>
+                          </div>
+                          <div className="flex flex-col sm:flex-row items-center gap-2">
+                            <button onClick={() => acceptGroupInvite(group.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 transition">
+                              <Check size={16} /> Join
+                            </button>
+                            <button onClick={() => rejectGroupInvite(group.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-gray-700 px-4 py-2 text-sm font-medium text-white hover:bg-gray-600 transition">
+                              <X size={16} /> Decline
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -474,11 +630,157 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
               )}
             </div>
           )}
+
+          {activeTab === 'groups' && (
+            <div className="max-w-4xl mx-auto">
+              <div className="flex justify-between items-center mb-6">
+                <h2 className="text-2xl font-semibold text-white">My Groups</h2>
+                <button 
+                  onClick={() => setIsCreatingGroup(true)}
+                  className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium shadow-lg transition-all duration-300 hover:scale-105"
+                >
+                  <Users size={18} /> Create Group
+                </button>
+              </div>
+              
+              {groups.length === 0 ? (
+                <p className="text-gray-500 text-center py-12">You aren't in any groups yet. Create one to get started!</p>
+              ) : (
+                <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                  {groups.map((group) => (
+                    <div 
+                      key={group.id} 
+                      className="flex flex-col rounded-xl border border-gray-800 bg-[#161b22] overflow-hidden cursor-pointer hover:border-gray-600 transition group" 
+                      onClick={() => router.push(`/group/${group.id}`)}
+                    >
+                      <div className="h-24 bg-gradient-to-r from-blue-900 to-indigo-900 relative">
+                        <div className="absolute -bottom-6 left-4 h-16 w-16 rounded-2xl overflow-hidden bg-gray-800 flex items-center justify-center text-2xl font-bold text-white border-4 border-[#161b22] shadow-lg transition-transform group-hover:scale-105">
+                          {group.avatar_url ? (
+                            <img src={group.avatar_url} alt="Group Avatar" className="h-full w-full object-cover" />
+                          ) : (
+                            <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                              {group.name?.[0]?.toUpperCase()}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="p-4 pt-8">
+                        <p className="font-semibold text-white text-lg">{group.name}</p>
+                        <p className="text-xs text-gray-500 mt-1">Group Chat & Vault</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
 
+      {/* Create Group Modal */}
+      {isCreatingGroup && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity">
+          <div className="bg-[#161b22] border border-gray-700 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col transform transition-all duration-300 scale-100">
+            <div className="flex justify-between items-center p-5 border-b border-gray-800">
+              <h3 className="text-xl font-bold text-white">Create New Group</h3>
+              <button onClick={() => { setIsCreatingGroup(false); setGroupCreateStep(1); setGroupName(''); setSelectedFriends([]) }} className="text-gray-400 hover:text-white">
+                <X size={20} />
+              </button>
+            </div>
+            
+            <div className="p-6">
+              {groupCreateStep === 1 && (
+                <div className="space-y-6 animate-in slide-in-from-right-8 duration-300">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-400 mb-2">Group Name</label>
+                    <input 
+                      type="text" 
+                      value={groupName}
+                      onChange={(e) => setGroupName(e.target.value)}
+                      className="w-full bg-[#0d1117] border border-gray-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition-colors"
+                      placeholder="e.g. Weekend Trip, Work Team..."
+                      autoFocus
+                    />
+                  </div>
+                  <div className="flex justify-center">
+                    <div className="h-24 w-24 rounded-2xl overflow-hidden bg-gray-800 flex items-center justify-center text-3xl font-bold text-white border-2 border-gray-700 shadow-inner">
+                       {groupName.trim() ? (
+                         <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                           {groupName.trim()[0].toUpperCase()}
+                         </div>
+                       ) : (
+                         <Users className="text-gray-600" size={32} />
+                       )}
+                    </div>
+                  </div>
+                  <button 
+                    onClick={() => setGroupCreateStep(2)}
+                    disabled={!groupName.trim()}
+                    className="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 rounded-xl transition disabled:opacity-50 mt-4"
+                  >
+                    Next: Add Members
+                  </button>
+                </div>
+              )}
+              
+              {groupCreateStep === 2 && (
+                <div className="space-y-6 animate-in slide-in-from-right-8 duration-300">
+                  <div>
+                    <label className="block text-sm font-medium text-gray-400 mb-3">Select Friends</label>
+                    <div className="max-h-60 overflow-y-auto pr-2 space-y-2 custom-scrollbar">
+                      {connections.length === 0 ? (
+                        <p className="text-gray-500 text-sm text-center py-4">You have no connections to add.</p>
+                      ) : (
+                        connections.map(conn => {
+                           const isSelected = selectedFriends.includes(conn.friendId);
+                           return (
+                             <div 
+                               key={conn.friendId}
+                               onClick={() => {
+                                 if (isSelected) setSelectedFriends(p => p.filter(id => id !== conn.friendId));
+                                 else setSelectedFriends(p => [...p, conn.friendId]);
+                               }}
+                               className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${isSelected ? 'border-blue-500 bg-blue-900/20' : 'border-gray-800 bg-[#0d1117] hover:border-gray-600'}`}
+                             >
+                               <div className="flex items-center gap-3">
+                                 <div className="h-10 w-10 rounded-full bg-gray-800 flex items-center justify-center overflow-hidden">
+                                    {conn.friend.avatar_url ? <img src={conn.friend.avatar_url} className="w-full h-full object-cover" /> : conn.friend.username?.[0]?.toUpperCase()}
+                                 </div>
+                                 <span className="text-sm font-medium text-white">@{conn.friend.username}</span>
+                               </div>
+                               <div className={`w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${isSelected ? 'bg-blue-500 border-blue-500' : 'border-gray-600'}`}>
+                                 {isSelected && <Check size={12} className="text-white" />}
+                               </div>
+                             </div>
+                           )
+                        })
+                      )}
+                    </div>
+                  </div>
+                  <div className="flex gap-3">
+                    <button 
+                      onClick={() => setGroupCreateStep(1)}
+                      className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 rounded-xl transition"
+                    >
+                      Back
+                    </button>
+                    <button 
+                      onClick={handleCreateGroup}
+                      disabled={loading}
+                      className="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 rounded-xl transition disabled:opacity-50 flex justify-center items-center gap-2"
+                    >
+                      {loading ? <Loader2 className="animate-spin" size={18} /> : <><Check size={18} /> Create Group</>}
+                    </button>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Mobile Bottom Nav */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 border-t border-gray-800 bg-[#161b22] flex items-center justify-around p-3 z-50">
+      <div className="md:hidden fixed bottom-0 left-0 right-0 border-t border-gray-800 bg-[#161b22] flex items-center justify-around p-3 z-50 pb-safe">
         <button
           onClick={() => setActiveTab('connections')}
           className={`flex flex-col items-center gap-1 ${activeTab === 'connections' ? 'text-blue-500' : 'text-gray-400'}`}
@@ -487,14 +789,21 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
           <span className="text-[10px] font-medium">Chats</span>
         </button>
         <button
+          onClick={() => setActiveTab('groups')}
+          className={`flex flex-col items-center gap-1 ${activeTab === 'groups' ? 'text-blue-500' : 'text-gray-400'}`}
+        >
+          <Users size={24} />
+          <span className="text-[10px] font-medium">Groups</span>
+        </button>
+        <button
           onClick={() => setActiveTab('pending')}
           className={`flex flex-col items-center gap-1 relative ${activeTab === 'pending' ? 'text-blue-500' : 'text-gray-400'}`}
         >
           <div className="relative">
             <Clock size={24} />
-            {pendingRequests.length > 0 && (
+            {(pendingRequests.length + pendingGroupInvites.length) > 0 && (
               <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500 text-[10px] text-white">
-                {pendingRequests.length}
+                {pendingRequests.length + pendingGroupInvites.length}
               </span>
             )}
           </div>
