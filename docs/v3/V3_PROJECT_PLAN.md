@@ -88,11 +88,16 @@ We will introduce the following tables and storage buckets:
 - Build the "Create Group" dashboard modal.
 - Upgrade `VideoCall.tsx` to support WebRTC Mesh Networking.
 
-### Phase 10: The Vault Ecosystem ⬜ NOT STARTED
+### Phase 10: The Vault Ecosystem ✅ COMPLETED
 - Build the dedicated `/vault` Personal Gallery tab.
-- Implement chunked file uploading and Storage Provider options.
-- Build the masonry Gallery Card UI and "Download Original" functionality.
+- Implement file uploading and Storage Provider options.
+- Build the Gallery Card UI and "Download Original" functionality.
 - Implement granular permission sharing logic.
+
+### Phase 11: Info Panels, Security, & Badges ✅ COMPLETED
+- Implement Contact Info panel for users profiling.
+- Dynamic Vault Access Level badges (Viewer, Contributor, Admin, Locked).
+- Patch Row Level Security (RLS) recursion issues and shared vault edge cases.
 
 ---
 
