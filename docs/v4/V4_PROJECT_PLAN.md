@@ -31,12 +31,12 @@ Empowering users with absolute clarity on their storage economy.
 ## 3. Execution Roadmap
 
 ### Phase 12: BYOS Storage Implementation & Intelligence
-- [ ] Database migrations: `storage_providers` table with encryption-at-rest.
-- [ ] Update `vault_files` relations to support dynamic storage endpoints.
-- [ ] Build backend route `/api/vault/generate-upload-url` for S3 presigned URLs.
-- [ ] **[NEW] Automatic Fallbacks:** Implement failsafe logic. If a user's custom bucket fails (CORS, empty funds), fallback to default Supabase and show a "Storage Warning" UI badge.
-- [ ] **[NEW] Storage Analytics UI:** Build a visual dashboard (e.g., pie charts for media distribution) and a "Smart Clean-up" tool to identify files >500MB and duplicates.
-- [ ] Create UI in `/settings` for users to link custom cloud providers.
+- [x] Database migrations: `storage_providers` table with encryption-at-rest.
+- [x] Update `vault_files` relations to support dynamic storage endpoints.
+- [x] Build backend route `/api/vault/upload-proxy` and `/api/vault/upload-request` to support server-side proxy uploads (CORS bypass).
+- [x] **Automatic Fallbacks:** Implement failsafe logic. If a user's custom bucket fails, fallback to default Supabase and show a "Storage Warning" UI badge.
+- [x] **Storage Analytics UI & Secure Previews:** Build a visual dashboard (donut chart for media distribution), a secure direct preview/streaming system with hover zoom transitions, and a "Smart Clean-up" tool to identify files and duplicates.
+- [x] Create UI in `/settings` for users to link custom cloud providers.
 
 ### Phase 13: Video Infrastructure Overhaul
 - [ ] Deploy/Integrate LiveKit (or MediaSoup) server instance.
