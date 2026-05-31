@@ -4,14 +4,18 @@ import { useState, useEffect, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { ArrowLeft, HardDrive, UploadCloud, File as FileIcon, Image as ImageIcon, Video, FileText, Trash2, Download, Share2, Loader2, X, Plus } from 'lucide-react'
+import { ArrowLeft, HardDrive, UploadCloud, File as FileIcon, Image as ImageIcon, Video, FileText, Trash2, Download, Share2, Loader2, X, Plus, Grid, PieChart } from 'lucide-react'
 import ShareVaultModal from './ShareVaultModal'
+import StorageAnalytics from './analytics/StorageAnalytics'
 
 type VaultFile = {
   id: string
   file_url: string
+  file_name?: string
   size: number
   type: string
+  storage_provider_id?: string
+  object_key?: string
   created_at: string
 }
 
@@ -33,7 +37,27 @@ export default function VaultUI({
   const [vaultDetails, setVaultDetails] = useState<{ owner_id: string, type: string } | null>(null)
   const [accessLevel, setAccessLevel] = useState<'owner' | 'admin' | 'contributor' | 'viewer'>('viewer')
   const [showShareModal, setShowShareModal] = useState(false)
+  const [activeTab, setActiveTab] = useState<'grid' | 'analytics'>('grid')
   const fileInputRef = useRef<HTMLInputElement>(null)
+  
+  const computeFileHash = async (file: File): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = async (event) => {
+        try {
+          const buffer = event.target?.result as ArrayBuffer
+          const hashBuffer = await window.crypto.subtle.digest('SHA-256', buffer)
+          const hashArray = Array.from(new Uint8Array(hashBuffer))
+          const hashHex = hashArray.map(b => b.toString(16).padStart(2, '0')).join('')
+          resolve(hashHex)
+        } catch (err) {
+          reject(err)
+        }
+      }
+      reader.onerror = (err) => reject(err)
+      reader.readAsArrayBuffer(file)
+    })
+  }
   
   const supabase = createClient()
   const router = useRouter()
@@ -82,43 +106,110 @@ export default function VaultUI({
 
     for (let i = 0; i < selectedFiles.length; i++) {
       const file = selectedFiles[i]
-      const fileExt = file.name.split('.').pop()
-      const fileName = `${Math.random().toString(36).substring(2)}_${Date.now()}.${fileExt}`
-      const filePath = `${vaultId}/${fileName}`
 
       try {
-        // Upload to Storage
-        const { error: uploadError } = await supabase.storage
-          .from('vault')
-          .upload(filePath, file, {
-            cacheControl: '3600',
-            upsert: false
-          })
-
-        if (uploadError) throw uploadError
-
-        // Get public URL (or signed URL depending on bucket privacy, we'll use publicUrl for now assuming the app will handle signed URLs later for private buckets)
-        // Wait, the bucket is private. We need to create a signed URL or download it securely.
-        // Actually, we store the filePath in `file_url` so we can generate signed URLs on demand.
+        // 1. Calculate file hash client-side for analytics and deduplication
+        const fileHash = await computeFileHash(file)
         
-        // Insert into DB
-        const { error: dbError } = await supabase
-          .from('vault_files')
-          .insert({
-            vault_id: vaultId,
-            file_url: filePath,
-            size: file.size,
-            type: file.type || 'application/octet-stream',
-            uploaded_by: currentUser.id
+        // 2. Request upload instructions from backend (handles S3 presigned URL or fallback)
+        const reqBody = {
+          fileName: file.name,
+          fileType: file.type || 'application/octet-stream',
+          fileSize: file.size,
+          vaultId: vaultId
+        }
+
+        const res = await fetch('/api/vault/upload-request', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(reqBody)
+        })
+
+        if (!res.ok) {
+          const errData = await res.json()
+          throw new Error(errData.error || 'Upload request rejected by server')
+        }
+
+        const uploadTarget = await res.json()
+
+        if (uploadTarget.provider === 'byos') {
+          // Server-side proxy upload — avoids CORS preflight on B2/S3 providers
+          // The Next.js server receives the file and streams it directly to the bucket
+          const proxyForm = new FormData()
+          proxyForm.append('file', file)
+          proxyForm.append('vaultId', vaultId)
+          proxyForm.append('objectKey', uploadTarget.objectKey)
+          proxyForm.append('storageProviderId', uploadTarget.storageProviderId)
+
+          const uploadRes = await fetch('/api/vault/upload-proxy', {
+            method: 'POST',
+            body: proxyForm,
           })
 
-        if (dbError) throw dbError
+          if (!uploadRes.ok) {
+            const errData = await uploadRes.json().catch(() => ({}))
+            throw new Error(errData.error || `Proxy upload failed with status ${uploadRes.status}`)
+          }
+
+          // Insert file metadata linking the storage provider and calculated hash
+          const { error: dbError } = await supabase
+            .from('vault_files')
+            .insert({
+              vault_id: vaultId,
+              file_url: uploadTarget.objectKey,
+              file_name: file.name,
+              size: file.size,
+              type: file.type || 'application/octet-stream',
+              uploaded_by: currentUser.id,
+              storage_provider_id: uploadTarget.storageProviderId,
+              object_key: uploadTarget.objectKey,
+              file_hash: fileHash
+            })
+
+          if (dbError) throw dbError
+
+        } else {
+          // Fallback: standard Supabase storage bucket upload
+          const fileExt = file.name.split('.').pop()
+          const fileName = `${Math.random().toString(36).substring(2)}_${Date.now()}.${fileExt}`
+          const filePath = `${vaultId}/${fileName}`
+
+          const { error: uploadError } = await supabase.storage
+            .from('vault')
+            .upload(filePath, file, {
+              cacheControl: '3600',
+              upsert: false
+            })
+
+          if (uploadError) throw uploadError
+
+          const { error: dbError } = await supabase
+            .from('vault_files')
+            .insert({
+              vault_id: vaultId,
+              file_url: filePath,
+              file_name: file.name,
+              size: file.size,
+              type: file.type || 'application/octet-stream',
+              uploaded_by: currentUser.id,
+              file_hash: fileHash
+            })
+
+          if (dbError) throw dbError
+        }
 
         setUploadProgress(Math.round(((i + 1) / selectedFiles.length) * 100))
-      } catch (err) {
+      } catch (err: any) {
         console.error('Upload error:', err)
-        toast.error(`Failed to upload ${file.name}`)
+        toast.error(`Failed to upload ${file.name}: ${err.message || 'Unknown error'}`)
       }
+    }
+
+    // Refresh aggregated storage stats concurrently in DB
+    try {
+      await supabase.rpc('refresh_storage_stats')
+    } catch (rpcErr) {
+      console.warn('refresh_storage_stats error:', rpcErr)
     }
 
     toast.success('Upload complete!')
@@ -128,13 +219,20 @@ export default function VaultUI({
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
-  const downloadFile = async (filePath: string, originalName: string) => {
-    const toastId = toast.loading('Generating download link...')
+  const downloadFile = async (fileId: string, originalName: string) => {
+    const toastId = toast.loading('Generating secure download link...')
     try {
-      const { data, error } = await supabase.storage.from('vault').createSignedUrl(filePath, 60)
-      if (error) throw error
+      const res = await fetch('/api/vault/download-request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileId })
+      })
+
+      const data = await res.json()
+      if (!res.ok || !data.signedUrl) {
+        throw new Error(data.error || 'Download request rejected by server')
+      }
       
-      // Create a temporary link to download
       const link = document.createElement('a')
       link.href = data.signedUrl
       link.download = originalName
@@ -143,27 +241,30 @@ export default function VaultUI({
       document.body.removeChild(link)
       
       toast.success('Download started', { id: toastId })
-    } catch (err) {
-      toast.error('Failed to download file', { id: toastId })
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to download file', { id: toastId })
     }
   }
 
-  const deleteFile = async (fileId: string, filePath: string) => {
+  const deleteFile = async (fileId: string) => {
     if (!window.confirm('Are you sure you want to delete this file?')) return
 
     try {
-      // 1. Delete from DB
-      const { error: dbError } = await supabase.from('vault_files').delete().eq('id', fileId)
-      if (dbError) throw dbError
+      const res = await fetch('/api/vault/batch-delete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fileIds: [fileId] })
+      })
 
-      // 2. Delete from Storage
-      const { error: storageError } = await supabase.storage.from('vault').remove([filePath])
-      if (storageError) throw storageError
-
-      toast.success('File deleted')
-      fetchFiles()
-    } catch (err) {
-      toast.error('Failed to delete file')
+      const result = await res.json()
+      if (res.ok && result.success) {
+        toast.success('File deleted')
+        fetchFiles()
+      } else {
+        throw new Error(result.error || 'Failed to delete file from S3/Supabase storage')
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete file')
     }
   }
 
@@ -234,9 +335,35 @@ export default function VaultUI({
         />
       </header>
 
+      {/* Subheader / Tabs */}
+      <div className="flex border-b border-gray-800 bg-[#161b22]/50 px-6 py-2 shrink-0 gap-4">
+        <button
+          onClick={() => setActiveTab('grid')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${
+            activeTab === 'grid'
+              ? 'bg-gray-800 text-white border-gray-700'
+              : 'text-gray-400 hover:text-white border-transparent'
+          }`}
+        >
+          <Grid size={14} /> Grid View
+        </button>
+        <button
+          onClick={() => setActiveTab('analytics')}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border transition ${
+            activeTab === 'analytics'
+              ? 'bg-gray-800 text-white border-gray-700'
+              : 'text-gray-400 hover:text-white border-transparent'
+          }`}
+        >
+          <PieChart size={14} /> Storage Analytics
+        </button>
+      </div>
+
       {/* Main Content */}
       <div className="flex-1 overflow-y-auto p-6 custom-scrollbar">
-        {loading ? (
+        {activeTab === 'analytics' ? (
+          <StorageAnalytics currentUser={currentUser} vaultId={vaultId} />
+        ) : loading ? (
           <div className="flex items-center justify-center h-64">
             <Loader2 className="animate-spin text-blue-500" size={40} />
           </div>
@@ -266,12 +393,21 @@ export default function VaultUI({
               <div key={file.id} className="group relative bg-[#161b22] border border-gray-800 rounded-xl overflow-hidden hover:border-gray-600 hover:shadow-xl transition-all duration-300 hover:-translate-y-1 flex flex-col aspect-square">
                 {/* Preview Area */}
                 <div className="flex-1 bg-[#0d1117] flex items-center justify-center p-4 relative overflow-hidden">
-                  {getFileIcon(file.type)}
+                  {file.type.startsWith('image/') ? (
+                    <img 
+                      src={`/api/vault/preview?fileId=${file.id}`} 
+                      alt={file.file_name || 'Image preview'} 
+                      className="absolute inset-0 w-full h-full object-cover transition-transform duration-500 group-hover:scale-110"
+                      loading="lazy"
+                    />
+                  ) : (
+                    getFileIcon(file.type)
+                  )}
                   
                   {/* Hover Overlay */}
                   <div className="absolute inset-0 bg-black/60 backdrop-blur-sm opacity-0 group-hover:opacity-100 transition-opacity duration-200 flex flex-col items-center justify-center gap-3">
                     <button 
-                      onClick={() => downloadFile(file.file_url, file.file_url.split('/').pop() || 'download')}
+                      onClick={() => downloadFile(file.id, file.file_name || file.file_url.split('/').pop() || 'download')}
                       className="bg-white/10 hover:bg-white/20 text-white p-2 rounded-full backdrop-blur-md transition"
                       title="Download Original"
                     >
@@ -279,7 +415,7 @@ export default function VaultUI({
                     </button>
                     {accessLevel !== 'viewer' && (
                       <button 
-                        onClick={() => deleteFile(file.id, file.file_url)}
+                        onClick={() => deleteFile(file.id)}
                         className="bg-red-500/20 hover:bg-red-500/40 text-red-400 p-2 rounded-full backdrop-blur-md transition"
                         title="Delete File"
                       >
@@ -291,13 +427,13 @@ export default function VaultUI({
                 
                 {/* Meta Area */}
                 <div className="p-3 border-t border-gray-800 bg-[#161b22] shrink-0">
-                  <p className="text-xs font-medium text-white truncate mb-1" title={file.file_url.split('/').pop()}>
-                    {file.file_url.split('/').pop()}
+                  <p className="text-xs font-medium text-white truncate mb-1" title={file.file_name || file.file_url.split('/').pop()}>
+                    {file.file_name || file.file_url.split('/').pop()}
                   </p>
                   <p className="text-[10px] text-gray-500 flex justify-between items-center">
                     <span>{formatSize(file.size)}</span>
-                    <span className="uppercase text-[9px] px-1.5 py-0.5 rounded bg-gray-800 border border-gray-700">
-                      {file.type.split('/')[1] || file.type.split('/')[0] || 'FILE'}
+                    <span className="uppercase text-[9px] px-1.5 py-0.5 rounded bg-gray-800 border border-gray-700 font-mono font-bold tracking-wider" title={file.storage_provider_id ? 'BYOS Bucket' : 'Supabase Storage'}>
+                      {file.storage_provider_id ? 'BYOS' : 'SB'}
                     </span>
                   </p>
                 </div>

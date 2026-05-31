@@ -4,7 +4,7 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Upload, Loader2, Save, Lock, User, AtSign, Key, Share2, Copy, MessageCircle } from 'lucide-react'
+import { ArrowLeft, Upload, Loader2, Save, Lock, User, AtSign, Key, Share2, Copy, MessageCircle, HardDrive, Trash2, Cloud, Database, ShieldAlert, Sparkles } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
 
 export default function SettingsUI() {
@@ -26,9 +26,128 @@ export default function SettingsUI() {
   
   const [password, setPassword] = useState('')
 
+  // BYOS / Storage states
+  const [providers, setProviders] = useState<any[]>([])
+  const [stats, setStats] = useState<any>(null)
+  const [testingConnection, setTestingConnection] = useState(false)
+  const [savingProvider, setSavingProvider] = useState(false)
+  const [showAddForm, setShowAddForm] = useState(false)
+  
+  // Storage provider form states
+  const [providerForm, setProviderForm] = useState({
+    providerType: 'cloudflare_r2',
+    bucketName: '',
+    region: '',
+    endpointUrl: '',
+    accessKeyId: '',
+    secretAccessKey: ''
+  })
+
   useEffect(() => {
     fetchProfile()
+    fetchStorageStats()
+    fetchStorageProviders()
   }, [])
+
+  const fetchStorageStats = async () => {
+    try {
+      const res = await fetch('/api/vault/storage-stats')
+      if (res.ok) {
+        const data = await res.json()
+        setStats(data)
+      }
+    } catch (err) {
+      console.error('Error fetching storage stats:', err)
+    }
+  }
+
+  const fetchStorageProviders = async () => {
+    try {
+      const res = await fetch('/api/vault/storage-provider')
+      if (res.ok) {
+        const data = await res.json()
+        setProviders(data.providers || [])
+      }
+    } catch (err) {
+      console.error('Error fetching storage providers:', err)
+    }
+  }
+
+  const handleTestConnection = async () => {
+    setTestingConnection(true)
+    const toastId = toast.loading('Testing S3 connection...')
+    try {
+      const res = await fetch('/api/vault/test-connection', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(providerForm)
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        toast.success('Connection test passed! S3 bucket is writable and deletable.', { id: toastId })
+      } else {
+        toast.error(data.error || 'Connection failed', { id: toastId })
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Connection test failed', { id: toastId })
+    } finally {
+      setTestingConnection(false)
+    }
+  }
+
+  const handleSaveProvider = async (e: React.FormEvent) => {
+    e.preventDefault()
+    setSavingProvider(true)
+    const toastId = toast.loading('Saving storage provider...')
+    try {
+      const res = await fetch('/api/vault/storage-provider', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(providerForm)
+      })
+      const data = await res.json()
+      if (res.ok && data.success) {
+        toast.success('Storage provider saved & activated!', { id: toastId })
+        setShowAddForm(false)
+        setProviderForm({
+          providerType: 'cloudflare_r2',
+          bucketName: '',
+          region: '',
+          endpointUrl: '',
+          accessKeyId: '',
+          secretAccessKey: ''
+        })
+        fetchStorageProviders()
+        fetchStorageStats()
+      } else {
+        toast.error(data.error || 'Failed to save provider', { id: toastId })
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to save provider', { id: toastId })
+    } finally {
+      setSavingProvider(false)
+    }
+  }
+
+  const handleDeleteProvider = async (id: string) => {
+    if (!confirm('Are you sure you want to delete this storage provider? Files already uploaded will remain in your bucket, but new uploads will fallback to default storage.')) return
+    const toastId = toast.loading('Deleting storage provider...')
+    try {
+      const res = await fetch(`/api/vault/storage-provider?id=${id}`, {
+        method: 'DELETE'
+      })
+      if (res.ok) {
+        toast.success('Storage provider removed', { id: toastId })
+        fetchStorageProviders()
+        fetchStorageStats()
+      } else {
+        const data = await res.json()
+        toast.error(data.error || 'Failed to delete provider', { id: toastId })
+      }
+    } catch (err: any) {
+      toast.error(err.message || 'Failed to delete provider', { id: toastId })
+    }
+  }
 
   const fetchProfile = async () => {
     try {
@@ -335,6 +454,244 @@ export default function SettingsUI() {
                 </button>
               </div>
             </form>
+          </div>
+
+          {/* Storage & Quotas Section (BYOS) */}
+          <div className="bg-[#161b22] border border-gray-800 rounded-2xl p-6 shadow-xl space-y-6">
+            <div className="flex items-center justify-between">
+              <div>
+                <h2 className="text-lg font-semibold text-white flex items-center gap-2">
+                  <HardDrive className="text-blue-500" size={20} />
+                  Storage & Quotas
+                </h2>
+                <p className="text-xs text-gray-400 mt-1">
+                  Connect custom cloud storage (BYOS) to bypass central hosting limits.
+                </p>
+              </div>
+              {!showAddForm && (
+                <button
+                  onClick={() => setShowAddForm(true)}
+                  className="px-3.5 py-1.5 bg-blue-600 hover:bg-blue-500 text-white text-xs font-semibold rounded-lg transition"
+                >
+                  Link Provider
+                </button>
+              )}
+            </div>
+
+            {/* Quota Progress Bar */}
+            {stats && (
+              <div className="bg-[#0d1117] border border-gray-800 rounded-xl p-4">
+                <div className="flex justify-between items-center text-xs font-medium mb-2">
+                  <span className="text-gray-300">
+                    {providers.some(p => p.is_active) ? 'BYOS Bucket Active' : 'Default Supabase Storage'}
+                  </span>
+                  <span className="text-gray-400">
+                    {providers.some(p => p.is_active) ? (
+                      <span className="text-emerald-400 flex items-center gap-1 font-mono">
+                        <Sparkles size={12} /> Unlimited (∞)
+                      </span>
+                    ) : (
+                      `${(stats.totalBytes / (1024 * 1024 * 1024)).toFixed(2)} GB / 10.00 GB`
+                    )}
+                  </span>
+                </div>
+                <div className="h-2 w-full bg-gray-800 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full rounded-full transition-all duration-500 ${
+                      providers.some(p => p.is_active) 
+                        ? 'w-full bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.3)]' 
+                        : `${Math.min((stats.totalBytes / (10 * 1024 * 1024 * 1024)) * 100, 100)}% bg-blue-500`
+                    }`}
+                  />
+                </div>
+                <p className="text-[10px] text-gray-500 mt-2">
+                  {providers.some(p => p.is_active) 
+                    ? 'All file uploads are currently routing directly to your active custom S3 bucket.'
+                    : 'Configure a custom cloud provider below to get unlimited storage for Raw 4K and DSLR images.'}
+                </p>
+              </div>
+            )}
+
+            {/* Active Provider List */}
+            {providers.length > 0 ? (
+              <div className="space-y-3">
+                <h3 className="text-xs font-semibold text-gray-400 uppercase tracking-wider">Connected Providers</h3>
+                {providers.map(p => (
+                  <div key={p.id} className="flex items-center justify-between bg-[#0d1117] border border-gray-800 p-4 rounded-xl">
+                    <div className="flex items-center gap-3">
+                      <div className={`h-10 w-10 rounded-lg flex items-center justify-center border font-bold text-xs uppercase ${
+                        p.is_active 
+                          ? 'bg-emerald-950/20 text-emerald-400 border-emerald-500/20 shadow-[0_0_10px_rgba(16,185,129,0.05)]' 
+                          : 'bg-gray-800/40 text-gray-400 border-gray-700/30'
+                      }`}>
+                        {p.provider_type === 'cloudflare_r2' ? 'R2' : p.provider_type === 'aws' ? 'S3' : 'S3'}
+                      </div>
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <h4 className="text-sm font-semibold text-white capitalize">{p.provider_type.replace('_', ' ')}</h4>
+                          {p.is_active && (
+                            <span className="text-[10px] font-medium bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-1.5 py-0.5 rounded">
+                              Active
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs text-gray-400 font-mono mt-0.5">{p.bucket_name}</p>
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleDeleteProvider(p.id)}
+                      className="text-gray-500 hover:text-red-400 transition p-2 rounded-lg hover:bg-red-500/10"
+                      title="Remove Provider"
+                    >
+                      <Trash2 size={16} />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              !showAddForm && (
+                <div className="flex flex-col items-center justify-center p-6 bg-[#0d1117] border border-dashed border-gray-800 rounded-xl text-center">
+                  <Cloud size={32} className="text-gray-600 mb-2" />
+                  <p className="text-xs text-gray-400 font-medium">No custom storage providers linked yet</p>
+                </div>
+              )
+            )}
+
+            {/* Provider Onboarding Wizard */}
+            {showAddForm && (
+              <form onSubmit={handleSaveProvider} className="bg-[#0d1117] border border-gray-800 rounded-xl p-5 space-y-4 animate-in fade-in slide-in-from-top-2 duration-200">
+                <div className="flex justify-between items-center">
+                  <h3 className="text-sm font-bold text-white flex items-center gap-1.5">
+                    <Cloud className="text-blue-500" size={16} />
+                    Configure Storage Provider
+                  </h3>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddForm(false)}
+                    className="text-gray-500 hover:text-white transition text-xs"
+                  >
+                    Cancel
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3">
+                  <div className="col-span-2">
+                    <label className="block text-xs font-semibold text-gray-400 mb-1">Provider Type</label>
+                    <select
+                      value={providerForm.providerType}
+                      onChange={(e) => setProviderForm({ ...providerForm, providerType: e.target.value })}
+                      className="w-full bg-[#161b22] border border-gray-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-blue-500 transition font-medium"
+                    >
+                      <option value="cloudflare_r2">Cloudflare R2</option>
+                      <option value="aws">AWS S3</option>
+                      <option value="backblaze_b2">Backblaze B2</option>
+                      <option value="digitalocean_spaces">DigitalOcean Spaces</option>
+                      <option value="custom_s3">Custom S3 Compatible Endpoint</option>
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-400 mb-1">Bucket Name</label>
+                    <input
+                      type="text"
+                      required
+                      value={providerForm.bucketName}
+                      onChange={(e) => setProviderForm({ ...providerForm, bucketName: e.target.value })}
+                      placeholder="e.g. my-connect-vault"
+                      className="w-full bg-[#161b22] border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition font-medium"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-400 mb-1">Region</label>
+                    <input
+                      type="text"
+                      value={providerForm.region}
+                      onChange={(e) => setProviderForm({ ...providerForm, region: e.target.value })}
+                      placeholder="e.g. us-east-1 (or auto for R2)"
+                      className="w-full bg-[#161b22] border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition font-medium"
+                    />
+                  </div>
+
+                  {providerForm.providerType !== 'aws' && (
+                    <div className="col-span-2">
+                      <label className="block text-xs font-semibold text-gray-400 mb-1">Endpoint URL</label>
+                      <input
+                        type="url"
+                        required
+                        value={providerForm.endpointUrl}
+                        onChange={(e) => setProviderForm({ ...providerForm, endpointUrl: e.target.value })}
+                        placeholder="https://<accountid>.r2.cloudflarestorage.com"
+                        className="w-full bg-[#161b22] border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition font-medium"
+                      />
+                    </div>
+                  )}
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-400 mb-1">Access Key ID</label>
+                    <input
+                      type="text"
+                      required
+                      value={providerForm.accessKeyId}
+                      onChange={(e) => setProviderForm({ ...providerForm, accessKeyId: e.target.value })}
+                      placeholder="Enter Access Key ID"
+                      className="w-full bg-[#161b22] border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition font-medium"
+                    />
+                  </div>
+
+                  <div>
+                    <label className="block text-xs font-semibold text-gray-400 mb-1">Secret Access Key</label>
+                    <input
+                      type="password"
+                      required
+                      value={providerForm.secretAccessKey}
+                      onChange={(e) => setProviderForm({ ...providerForm, secretAccessKey: e.target.value })}
+                      placeholder="Enter Secret Access Key"
+                      className="w-full bg-[#161b22] border border-gray-700 rounded-lg px-3 py-2 text-xs text-white focus:outline-none focus:border-blue-500 transition font-medium"
+                    />
+                  </div>
+                </div>
+
+                <div className="pt-2 flex flex-col sm:flex-row gap-2.5">
+                  <button
+                    type="button"
+                    disabled={testingConnection || savingProvider}
+                    onClick={handleTestConnection}
+                    className="flex-1 bg-gray-800 hover:bg-gray-700 text-white py-2 rounded-lg font-medium text-xs transition flex items-center justify-center gap-1.5"
+                  >
+                    {testingConnection ? <Loader2 size={14} className="animate-spin" /> : <Database size={14} />}
+                    Test Connection
+                  </button>
+
+                  <button
+                    type="submit"
+                    disabled={testingConnection || savingProvider}
+                    className="flex-1 bg-blue-600 hover:bg-blue-500 text-white py-2 rounded-lg font-medium text-xs transition flex items-center justify-center gap-1.5"
+                  >
+                    {savingProvider ? <Loader2 size={14} className="animate-spin" /> : <Save size={14} />}
+                    Save & Activate
+                  </button>
+                </div>
+
+                {/* CORS Instruction Panel */}
+                <div className="bg-[#161b22]/80 border border-gray-800 p-3.5 rounded-lg text-[10px] text-gray-400 space-y-1.5">
+                  <span className="font-semibold text-amber-400 flex items-center gap-1">
+                    <ShieldAlert size={12} /> Required: Enable CORS on your Bucket
+                  </span>
+                  <p>For direct browser uploads, configure your bucket's CORS policy to allow PUT uploads from this domain:</p>
+                  <pre className="bg-[#0d1117] border border-gray-800 p-2 rounded text-gray-300 font-mono overflow-x-auto select-all">
+{`[
+  {
+    "AllowedHeaders": ["*"],
+    "AllowedMethods": ["PUT", "GET", "HEAD"],
+    "AllowedOrigins": ["*"],
+    "ExposeHeaders": []
+  }
+]`}
+                  </pre>
+                </div>
+              </form>
+            )}
           </div>
 
           {/* Security Section */}
