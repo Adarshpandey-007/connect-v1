@@ -1,0 +1,18 @@
+/* ─── LiveKit Theme Overrides for Connect Dark Theme ─── */
+[data-lk-theme="default"] {
+  --lk-bg: #0d1117;
+  --lk-bg2: #161b22;
+  --lk-control-bg: #161b22;
+  --lk-control-hover-bg: #21262d;
+  --lk-fg: #e6edf3;
+  --lk-border-color: #30363d;
+  --lk-accent-bg: #2563eb;         /* blue-600 */
+  --lk-accent-fg: #ffffff;
+  --lk-danger-bg: #dc2626;         /* red-600 */
+  --lk-danger-fg: #ffffff;
+  --lk-connection-excellent: #22c55e;
+  --lk-connection-good: #eab308;
+  --lk-connection-poor: #ef4444;
+  --lk-participant-tile-bg: #0d1117;
+  --lk-border-radius: 0.75rem;
+}

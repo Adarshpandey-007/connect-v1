@@ -5,7 +5,7 @@ import { createClient } from '@/lib/supabase/client'
 import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, LogOut, User as UserIcon, ArrowLeft, Check, CheckCheck, ArrowDown } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import VideoCall from '../video/VideoCall'
+import VideoCallSwitch from '../video/VideoCallSwitch'
 import GroupInfo from '../group/GroupInfo'
 import ContactInfo from './ContactInfo'
 import EmojiPicker from 'emoji-picker-react'
@@ -717,12 +717,13 @@ export default function Chat({
     <div className={`flex w-full h-[100dvh] md:h-[90vh] ${isCallActive ? 'flex-col md:flex-row gap-0 md:gap-4' : 'flex-col'}`}>
       {/* Video Section (conditionally takes width on desktop if active) */}
       <div className={`${isCallActive ? 'w-full h-[35vh] md:h-full md:w-1/2 lg:w-7/12 shrink-0 z-50 sticky top-0 md:static bg-black' : 'w-full shrink-0 relative'}`}>
-        <VideoCall 
+        <VideoCallSwitch 
           currentUser={currentUser} 
           partnerName={partnerName} 
           conversationId={conversationId} 
           onCallStateChange={setIsCallActive} 
           isGroup={isGroup}
+          groupId={isGroup ? conversationId : undefined}
         />
       </div>
       

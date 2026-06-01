@@ -39,9 +39,9 @@ Empowering users with absolute clarity on their storage economy.
 - [x] Create UI in `/settings` for users to link custom cloud providers.
 
 ### Phase 13: Video Infrastructure Overhaul
-- [ ] Deploy/Integrate LiveKit (or MediaSoup) server instance.
-- [ ] Refactor `VideoCall.tsx` from manual WebRTC `RTCPeerConnection` to LiveKit React components.
-- [ ] Implement robust reconnection and bandwidth auto-scaling (Simulcast).
+- [x] Deploy/Integrate LiveKit (or MediaSoup) server instance.
+- [x] Refactor `VideoCall.tsx` from manual WebRTC `RTCPeerConnection` to LiveKit React components.
+- [x] Implement robust reconnection and bandwidth auto-scaling (Simulcast).
 
 ### Phase 14: Security Hardening
 - [ ] Add Redis/Upstash rate limiting to API routes to prevent upload abuse.
