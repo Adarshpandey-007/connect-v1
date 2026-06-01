@@ -11,7 +11,10 @@ CREATE TABLE IF NOT EXISTS call_sessions (
   started_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   ended_at TIMESTAMP WITH TIME ZONE,
   duration_seconds INTEGER GENERATED ALWAYS AS (
-    EXTRACT(EPOCH FROM (COALESCE(ended_at, NOW()) - started_at))::INTEGER
+    CASE 
+      WHEN ended_at IS NOT NULL THEN EXTRACT(EPOCH FROM (ended_at - started_at))::INTEGER
+      ELSE NULL
+    END
   ) STORED,
   max_participants INTEGER DEFAULT 0,
   call_type TEXT NOT NULL CHECK (call_type IN ('dm', 'group')) DEFAULT 'dm',
@@ -26,7 +29,10 @@ CREATE TABLE IF NOT EXISTS call_participants (
   joined_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
   left_at TIMESTAMP WITH TIME ZONE,
   duration_seconds INTEGER GENERATED ALWAYS AS (
-    EXTRACT(EPOCH FROM (COALESCE(left_at, NOW()) - joined_at))::INTEGER
+    CASE 
+      WHEN left_at IS NOT NULL THEN EXTRACT(EPOCH FROM (left_at - joined_at))::INTEGER
+      ELSE NULL
+    END
   ) STORED
 );
 

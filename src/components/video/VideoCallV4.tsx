@@ -19,6 +19,8 @@ import {
   Phone,
   Loader2,
   Users,
+  AlertTriangle,
+  Camera,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
 
@@ -32,7 +34,7 @@ interface VideoCallV4Props {
   onCallStateChange?: (isInCall: boolean) => void
 }
 
-type CallPhase = 'idle' | 'ringing' | 'incoming' | 'connecting' | 'active'
+type CallPhase = 'idle' | 'ringing' | 'incoming' | 'requesting-permissions' | 'connecting' | 'active'
 
 // ─── Custom Hook: Token Fetcher ──────────────────────────────────────
 function useToken(roomName: string, shouldFetch: boolean) {
@@ -78,6 +80,76 @@ function useToken(roomName: string, shouldFetch: boolean) {
   return { token, error, loading, clearToken: () => setToken(null) }
 }
 
+// ─── Helper: Request media permissions explicitly ────────────────────
+// This must be called from a user gesture (click handler) so that
+// mobile browsers will show the permission prompt.
+async function requestMediaPermissions(): Promise<{
+  videoGranted: boolean
+  audioGranted: boolean
+  error: string | null
+}> {
+  let videoGranted = false
+  let audioGranted = false
+  let error: string | null = null
+
+  // Step 1: Try requesting both camera + microphone together
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({
+      video: true,
+      audio: true,
+    })
+    videoGranted = true
+    audioGranted = true
+    // Immediately release the devices so LiveKit can acquire them cleanly
+    stream.getTracks().forEach((track) => track.stop())
+    return { videoGranted, audioGranted, error: null }
+  } catch (err: any) {
+    // If both together failed, try them separately
+    console.warn('[VideoCallV4] Combined getUserMedia failed:', err.name, err.message)
+  }
+
+  // Step 2: Try audio only (most critical for a call)
+  try {
+    const audioStream = await navigator.mediaDevices.getUserMedia({ audio: true })
+    audioGranted = true
+    audioStream.getTracks().forEach((track) => track.stop())
+  } catch (err: any) {
+    console.error('[VideoCallV4] Audio permission denied:', err.name)
+    error = 'Microphone access denied. Please allow microphone permission to make calls.'
+  }
+
+  // Step 3: Try video only (optional — camera might be in use by another app)
+  try {
+    const videoStream = await navigator.mediaDevices.getUserMedia({ video: true })
+    videoGranted = true
+    videoStream.getTracks().forEach((track) => track.stop())
+  } catch (err: any) {
+    const reason = err.name
+    if (reason === 'NotAllowedError') {
+      console.warn('[VideoCallV4] Camera permission denied by user')
+      // Don't block the call — just note it
+    } else if (reason === 'NotReadableError' || reason === 'AbortError') {
+      console.warn('[VideoCallV4] Camera device is in use by another application')
+      toast('Camera is in use by another app. Joining with audio only.', {
+        icon: '📷',
+        duration: 4000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #f59e0b' },
+      })
+    } else if (reason === 'NotFoundError') {
+      console.warn('[VideoCallV4] No camera device found')
+    } else {
+      console.warn('[VideoCallV4] Camera access failed:', reason, err.message)
+    }
+  }
+
+  // If neither was granted, produce a blocking error
+  if (!audioGranted && !videoGranted) {
+    error = 'Camera and microphone access denied. Please grant permissions in your browser or device settings to make calls.'
+  }
+
+  return { videoGranted, audioGranted, error }
+}
+
 // ─── Main Component ──────────────────────────────────────────────────
 export default function VideoCallV4({
   currentUser,
@@ -91,6 +163,10 @@ export default function VideoCallV4({
   const [supabase] = useState(() => createClient())
   const channelRef = useRef<any>(null)
   const ringtoneRef = useRef<HTMLAudioElement | null>(null)
+
+  // Track which media devices were successfully granted
+  const [mediaGrants, setMediaGrants] = useState({ video: true, audio: true })
+  const [permissionError, setPermissionError] = useState<string | null>(null)
 
   // Derive room name deterministically
   const roomName = isGroup
@@ -130,6 +206,44 @@ export default function VideoCallV4({
     }
   }, [])
 
+  // ─── Permission Request & Transition to Connecting ─────────────
+  // Called from user gesture handlers (initiateCall, acceptCall)
+  // so the permission prompt fires correctly on mobile browsers.
+  const requestPermissionsAndConnect = useCallback(async () => {
+    setCallPhase('requesting-permissions')
+    setPermissionError(null)
+
+    const result = await requestMediaPermissions()
+
+    if (result.error && !result.audioGranted) {
+      // Fatal: no audio at all — can't make a call
+      setPermissionError(result.error)
+      toast.error(result.error, {
+        duration: 6000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #f85149' },
+      })
+      setCallPhase('idle')
+      return false
+    }
+
+    // Store what was granted so LiveKitRoom is configured correctly
+    setMediaGrants({
+      video: result.videoGranted,
+      audio: result.audioGranted,
+    })
+
+    if (!result.videoGranted && result.audioGranted) {
+      toast('Joining call with audio only — camera unavailable.', {
+        icon: '🎤',
+        duration: 3000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #58a6ff' },
+      })
+    }
+
+    setCallPhase('connecting')
+    return true
+  }, [])
+
   // ─── Signaling Channel (Supabase Realtime) ────────────────────
   // This channel is ONLY used for ring/accept/reject/end signals.
   // All media negotiation is handled by LiveKit internally.
@@ -154,7 +268,11 @@ export default function VideoCallV4({
 
           case 'call-accept':
             stopRinging()
-            setCallPhase('connecting')
+            // The caller already requested permissions during initiateCall,
+            // so transition directly to connecting.
+            if (callPhase !== 'connecting') {
+              setCallPhase('connecting')
+            }
             break
 
           case 'call-reject':
@@ -184,29 +302,41 @@ export default function VideoCallV4({
   }, [conversationId, currentUser.id, isGroup, partnerName, supabase, callPhase, startRinging, stopRinging, clearToken])
 
   // ─── Call Actions ──────────────────────────────────────────────
-  const initiateCall = () => {
+  const initiateCall = async () => {
     setCallPhase('ringing')
+
+    // Send ring signal first so the other person sees the incoming call
     channelRef.current?.send({
       type: 'broadcast',
       event: 'call-signal',
       payload: { type: 'call-request', sender_id: currentUser.id },
     })
 
-    // Auto-transition to connecting after sending ring
-    // (caller joins room immediately and waits for callee)
-    setTimeout(() => {
-      setCallPhase('connecting')
-    }, 500)
+    // Request permissions from the user gesture context (click).
+    // This is critical for mobile browsers which require user activation.
+    const granted = await requestPermissionsAndConnect()
+    if (!granted) {
+      // Permission denied — cancel the call signal
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'call-signal',
+        payload: { type: 'call-end', sender_id: currentUser.id },
+      })
+    }
   }
 
-  const acceptCall = () => {
+  const acceptCall = async () => {
     stopRinging()
-    setCallPhase('connecting')
+
+    // Notify the caller that we accepted
     channelRef.current?.send({
       type: 'broadcast',
       event: 'call-signal',
       payload: { type: 'call-accept', sender_id: currentUser.id },
     })
+
+    // Request permissions from the accept button click gesture
+    await requestPermissionsAndConnect()
   }
 
   const rejectCall = () => {
@@ -223,6 +353,7 @@ export default function VideoCallV4({
     stopRinging()
     clearToken()
     setCallPhase('idle')
+    setPermissionError(null)
     channelRef.current?.send({
       type: 'broadcast',
       event: 'call-signal',
@@ -243,7 +374,32 @@ export default function VideoCallV4({
 
   const handleError = (error: Error) => {
     console.error('LiveKit error:', error)
-    toast.error(`Call error: ${error.message}`)
+
+    const msg = error.message?.toLowerCase() || ''
+    const isDeviceError = msg.includes('device') || msg.includes('notreadable') || msg.includes('aborterror')
+    const isPermissionError = msg.includes('permission') || msg.includes('notallowed')
+
+    // If we already know the camera is unavailable and we're in audio-only mode,
+    // suppress device/permission errors — we already informed the user during
+    // the permission request phase. No need to show a scary red error.
+    if ((isDeviceError || isPermissionError) && !mediaGrants.video) {
+      console.log('[VideoCallV4] Suppressed expected device error (already in audio-only mode)')
+      return
+    }
+
+    if (isDeviceError) {
+      toast.error('Camera or microphone is in use by another app. Try closing other apps that use your camera.', {
+        duration: 5000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #f85149' },
+      })
+    } else if (isPermissionError) {
+      toast.error('Permission denied. Please allow camera and microphone access in your browser settings.', {
+        duration: 5000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #f85149' },
+      })
+    } else {
+      toast.error(`Call error: ${error.message}`)
+    }
   }
 
   // ─── Render: Idle / Incoming Call Bar ──────────────────────────
@@ -328,6 +484,41 @@ export default function VideoCallV4({
             )}
           </div>
         </div>
+
+        {/* Permission error banner */}
+        {permissionError && (
+          <div className="mt-2 bg-red-900/20 border border-red-800 rounded-lg p-3 flex items-start gap-2">
+            <AlertTriangle size={16} className="text-red-400 mt-0.5 shrink-0" />
+            <div>
+              <p className="text-red-400 text-xs font-medium">{permissionError}</p>
+              <p className="text-red-400/70 text-[10px] mt-1">
+                On mobile: Go to Settings → Apps → Connect → Permissions → enable Camera & Microphone.
+              </p>
+            </div>
+          </div>
+        )}
+      </div>
+    )
+  }
+
+  // ─── Render: Requesting Permissions ────────────────────────────
+  if (callPhase === 'requesting-permissions') {
+    return (
+      <div className="w-full h-full flex flex-col relative">
+        <div className="relative bg-black md:rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center flex-1 h-full md:border border-gray-800 min-h-[300px]">
+          <div className="flex flex-col items-center justify-center text-center px-6">
+            <div className="relative mb-4">
+              <Camera size={40} className="text-blue-400" />
+              <Loader2 size={20} className="text-blue-500 animate-spin absolute -bottom-1 -right-1" />
+            </div>
+            <p className="text-white font-medium animate-pulse">
+              Requesting camera & microphone access...
+            </p>
+            <p className="text-gray-400 text-xs mt-2 max-w-xs">
+              Please tap &quot;Allow&quot; when your browser asks for permission. This is required to make video calls.
+            </p>
+          </div>
+        </div>
       </div>
     )
   }
@@ -342,6 +533,11 @@ export default function VideoCallV4({
             <p className="text-white font-medium animate-pulse">
               {tokenLoading ? 'Securing connection...' : 'Preparing call...'}
             </p>
+            {!mediaGrants.video && mediaGrants.audio && (
+              <p className="text-yellow-400/80 text-xs mt-2 flex items-center gap-1">
+                <VideoOff size={12} /> Audio-only mode (camera unavailable)
+              </p>
+            )}
             {tokenError && (
               <p className="text-red-400 text-sm mt-2">{tokenError}</p>
             )}
@@ -356,8 +552,8 @@ export default function VideoCallV4({
     return (
       <div className="w-full h-full flex flex-col relative min-h-[500px]">
         <LiveKitRoom
-          video={true}
-          audio={true}
+          video={mediaGrants.video}
+          audio={mediaGrants.audio}
           token={token}
           serverUrl={livekitUrl}
           connect={true}
