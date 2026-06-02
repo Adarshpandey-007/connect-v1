@@ -45,8 +45,82 @@ export default function Chat({
   // E2EE Cryptographic States
   const [isE2ee, setIsE2ee] = useState(true) // Turn E2EE on by default for standard portal security
   const [roomKey, setRoomKey] = useState<CryptoKey | null>(null)
+  const roomKeyRef = useRef<CryptoKey | null>(null)
   const [passphraseInput, setPassphraseInput] = useState('ConnectSecurePass99!') // prefilled for recruiter showcase
   const [isDerivingKey, setIsDerivingKey] = useState(false)
+  const channelRef = useRef<any>(null)
+
+  // Keep room key ref updated to prevent stale closures in event handlers
+  useEffect(() => {
+    roomKeyRef.current = roomKey
+  }, [roomKey])
+
+  // Automatically derive key on room switch or E2EE toggle
+  useEffect(() => {
+    if (!isE2ee) {
+      setRoomKey(null)
+      return
+    }
+
+    let isMounted = true
+    const autoDerive = async () => {
+      setRoomKey(null) // Reset key while deriving new one
+      if (!passphraseInput.trim()) return
+
+      setIsDerivingKey(true)
+      try {
+        const derived = await deriveRoomKey(passphraseInput, conversationId)
+        if (isMounted) {
+          setRoomKey(derived)
+        }
+      } catch (err) {
+        console.error("Auto-derivation failed:", err)
+      } finally {
+        if (isMounted) {
+          setIsDerivingKey(false)
+        }
+      }
+    }
+
+    autoDerive()
+
+    return () => {
+      isMounted = false
+    }
+  }, [conversationId, isE2ee])
+
+  // Automatically decrypt loaded encrypted messages when the derived room key becomes available
+  useEffect(() => {
+    if (!roomKey || messages.length === 0) return
+
+    let isMounted = true
+    const decryptExisting = async () => {
+      let updated = false
+      const decrypted = await Promise.all(
+        messages.map(async (msg) => {
+          if (msg.content.startsWith('v4.enc.AES-GCM.')) {
+            updated = true
+            try {
+              const text = await decryptMessage(msg.content, roomKey)
+              return { ...msg, content: text }
+            } catch {
+              return { ...msg, content: '🔑 [DECRYPTION FAILED]' }
+            }
+          }
+          return msg
+        })
+      )
+      if (updated && isMounted) {
+        setMessages(decrypted)
+      }
+    }
+
+    decryptExisting()
+
+    return () => {
+      isMounted = false
+    }
+  }, [roomKey])
 
   const handleUnlockChannel = async () => {
     if (!passphraseInput.trim()) return
@@ -184,10 +258,14 @@ export default function Chat({
 
       channel = supabase
         .channel(`chat_room_${conversationId}`)
+      
+      channelRef.current = channel
+
+      channel
         .on(
           'postgres_changes',
           { event: 'INSERT', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
-          (payload) => {
+          (payload: any) => {
             const newMsg = payload.new as any
             if (newMsg.created_at) {
               lastMessageTimeRef.current = newMsg.created_at
@@ -202,9 +280,9 @@ export default function Chat({
 
             const processIncoming = async () => {
               let processedMsg = { ...newMsg, profiles: {} } as Message;
-              if (isE2ee && roomKey && processedMsg.content.startsWith('v4.enc.AES-GCM.')) {
+              if (isE2ee && roomKeyRef.current && processedMsg.content.startsWith('v4.enc.AES-GCM.')) {
                 try {
-                  processedMsg.content = await decryptMessage(processedMsg.content, roomKey);
+                  processedMsg.content = await decryptMessage(processedMsg.content, roomKeyRef.current);
                 } catch {
                   processedMsg.content = '🔑 [DECRYPTION FAILED]';
                 }
@@ -220,13 +298,13 @@ export default function Chat({
         .on(
           'postgres_changes',
           { event: 'UPDATE', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
-          (payload) => {
+          (payload: any) => {
             const updatedMsg = payload.new as any;
             const processUpdate = async () => {
               let processedMsg = { ...updatedMsg } as Message;
-              if (isE2ee && roomKey && processedMsg.content.startsWith('v4.enc.AES-GCM.')) {
+              if (isE2ee && roomKeyRef.current && processedMsg.content.startsWith('v4.enc.AES-GCM.')) {
                 try {
-                  processedMsg.content = await decryptMessage(processedMsg.content, roomKey);
+                  processedMsg.content = await decryptMessage(processedMsg.content, roomKeyRef.current);
                 } catch {
                   processedMsg.content = '🔑 [DECRYPTION FAILED]';
                 }
@@ -239,7 +317,7 @@ export default function Chat({
         .on(
           'postgres_changes',
           { event: 'DELETE', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
-          (payload) => {
+          (payload: any) => {
             const oldMsg = payload.old as any
             if (oldMsg && oldMsg.id) {
               setMessages(prev => prev.filter(m => m.id !== oldMsg.id))
@@ -258,11 +336,13 @@ export default function Chat({
            }
            setPartnerTyping(isOtherTyping)
         })
-        .subscribe((status, err) => {
+        .subscribe((status: any, err?: any) => {
           if (status === 'SUBSCRIBED') {
             setConnectionStatus('connected')
             // Emit presence state initially
-            channel.track({ user_id: currentUser.id, typing: false })
+            channel.track({ user_id: currentUser.id, typing: false }).catch((err: any) => {
+              console.error("Initial presence track failed:", err)
+            })
 
             // Mark all unread from partner as read on connection
             supabase
@@ -298,6 +378,7 @@ export default function Chat({
       console.log("Cleaning up channel")
       if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
       if (channel) supabase.removeChannel(channel)
+      channelRef.current = null
     }
   }, [supabase, currentUser.id, reconnectTrigger, conversationId])
 
@@ -383,12 +464,12 @@ export default function Chat({
 
           if (data && data.length > 0) {
              let newMsgs = data as any
-             if (isE2ee && roomKey) {
+             if (isE2ee && roomKeyRef.current) {
                newMsgs = await Promise.all(
                  newMsgs.map(async (msg: any) => {
                    if (msg.content.startsWith('v4.enc.AES-GCM.')) {
                      try {
-                       const text = await decryptMessage(msg.content, roomKey)
+                       const text = await decryptMessage(msg.content, roomKeyRef.current!)
                        return { ...msg, content: text }
                      } catch {
                        return { ...msg, content: '🔑 [DECRYPTION FAILED]' }
@@ -829,13 +910,19 @@ export default function Chat({
     setNewMessage(e.target.value)
     adjustTextareaHeight()
 
-    // Send typing presence
-    if (connectionStatus === 'connected') {
-      supabase.channel(`chat_room_${conversationId}`).track({ user_id: currentUser.id, typing: true })
+    // Send typing presence safely using active channel reference
+    if (connectionStatus === 'connected' && channelRef.current) {
+      channelRef.current.track({ user_id: currentUser.id, typing: true }).catch((err: any) => {
+        console.error("Failed to track typing presence:", err)
+      })
       
       if (typingTimeoutRef.current) clearTimeout(typingTimeoutRef.current)
       typingTimeoutRef.current = setTimeout(() => {
-        supabase.channel(`chat_room_${conversationId}`).track({ user_id: currentUser.id, typing: false })
+        if (channelRef.current) {
+          channelRef.current.track({ user_id: currentUser.id, typing: false }).catch((err: any) => {
+            console.error("Failed to track typing presence:", err)
+          })
+        }
       }, 2000)
     }
   }
@@ -993,36 +1080,56 @@ export default function Chat({
         onScroll={handleScroll}
       >
         {isE2ee && !roomKey ? (
-          <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-6 select-none max-w-sm mx-auto my-12">
-            <div className="h-14 w-14 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center text-3xl animate-pulse">
-              🔑
+          isDerivingKey ? (
+            <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-6 select-none max-w-sm mx-auto my-12 animate-pulse">
+              <div className="relative flex items-center justify-center">
+                <div className="h-16 w-16 rounded-2xl bg-blue-500/10 border border-blue-500/30 text-blue-400 flex items-center justify-center text-3xl shadow-[0_0_20px_rgba(59,130,246,0.15)] flex-shrink-0">
+                  🔐
+                </div>
+                <div className="absolute inset-0 h-16 w-16 rounded-2xl border-2 border-blue-500/40 animate-ping opacity-25"></div>
+              </div>
+              <div className="space-y-2">
+                <h3 className="text-sm font-bold text-white tracking-tight flex items-center justify-center gap-2">
+                  <Loader2 size={16} className="animate-spin text-blue-400" />
+                  Establishing Secure Session
+                </h3>
+                <p className="text-xs text-slate-400 leading-normal max-w-[260px] mx-auto">
+                  Deriving local E2EE keys and performing PBKDF2 verification for maximum cryptographic privacy...
+                </p>
+              </div>
             </div>
-            <div>
-              <h3 className="text-sm font-bold text-white tracking-tight">Channel Key Derivation Required</h3>
-              <p className="text-xs text-slate-400 mt-1 leading-normal">
-                This secure group is protected by End-to-End local encryption. Enter the passphrase to derive your symmetric AES-GCM-256 decryption key.
-              </p>
+          ) : (
+            <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-6 select-none max-w-sm mx-auto my-12">
+              <div className="h-14 w-14 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center text-3xl animate-pulse">
+                🔑
+              </div>
+              <div>
+                <h3 className="text-sm font-bold text-white tracking-tight">Channel Key Derivation Required</h3>
+                <p className="text-xs text-slate-400 mt-1 leading-normal">
+                  This secure group is protected by End-to-End local encryption. Enter the passphrase to derive your symmetric AES-GCM-256 decryption key.
+                </p>
+              </div>
+              <div className="w-full space-y-3">
+                <input 
+                  type="password"
+                  placeholder="Vault Passphrase..."
+                  value={passphraseInput}
+                  onChange={(e) => setPassphraseInput(e.target.value)}
+                  disabled={isDerivingKey}
+                  className="w-full bg-[#161b22] border border-gray-800 focus:border-blue-500 focus:outline-none rounded-xl text-center p-3 text-xs text-white font-mono placeholder-gray-600 transition-colors"
+                />
+                <button
+                  type="button"
+                  onClick={handleUnlockChannel}
+                  disabled={isDerivingKey || !passphraseInput.trim()}
+                  className="w-full bg-blue-600 hover:bg-blue-500 active:scale-95 disabled:bg-blue-800/40 text-white text-xs font-semibold py-3 rounded-xl transition-all shadow-md cursor-pointer flex items-center justify-center"
+                >
+                  {isDerivingKey ? <Loader2 size={14} className="animate-spin mr-2" /> : <Key size={14} className="mr-2" />}
+                  <span>Derive Key & Enter Room</span>
+                </button>
+              </div>
             </div>
-            <div className="w-full space-y-3">
-              <input 
-                type="password"
-                placeholder="Vault Passphrase..."
-                value={passphraseInput}
-                onChange={(e) => setPassphraseInput(e.target.value)}
-                disabled={isDerivingKey}
-                className="w-full bg-[#161b22] border border-gray-800 focus:border-blue-500 focus:outline-none rounded-xl text-center p-3 text-xs text-white font-mono placeholder-gray-600 transition-colors"
-              />
-              <button
-                type="button"
-                onClick={handleUnlockChannel}
-                disabled={isDerivingKey || !passphraseInput.trim()}
-                className="w-full bg-blue-600 hover:bg-blue-500 active:scale-95 disabled:bg-blue-800/40 text-white text-xs font-semibold py-3 rounded-xl transition-all shadow-md cursor-pointer flex items-center justify-center"
-              >
-                {isDerivingKey ? <Loader2 size={14} className="animate-spin mr-2" /> : <Key size={14} className="mr-2" />}
-                <span>Derive Key & Enter Room</span>
-              </button>
-            </div>
-          </div>
+          )
         ) : (
           <>
             {isLoadingMore && (
