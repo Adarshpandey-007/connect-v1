@@ -13,65 +13,43 @@ To bypass the default 10GB/50GB limits of standard BaaS storage, V4 allows power
 * **Tech:** `@aws-sdk/client-s3`, PostgreSQL `pgsodium`/`pgcrypto` for API key encryption.
 
 ### B. Scalable Video Conferencing (SFU Architecture)
-Transitioning from WebRTC P2P Mesh Network to a Selective Forwarding Unit (SFU) like LiveKit, offloading routing streams to edge servers.
+Transitioning from WebRTC P2P Mesh Network to a Selective Forwarding Unit (SFU) like LiveKit or MediaSoup.
 * **Benefit:** Supports 50+ users per room by offloading stream routing to an edge server, reducing client CPU and bandwidth usage by 90%.
 
 ### C. Advanced Security & Compliance
 Implementing robust anti-abuse mechanisms and moving towards zero-knowledge architectures wherever possible.
-* **Benefit:** Enterprise compliance, database row-level security audits, and client-side encryption.
+* **Benefit:** Enterprise compliance, malware protection, and rate limiting.
 
 ### D. Hybrid Storage & Edge Caching
 An intelligent bridge between decentralized P2P transfers and cloud storage, optimizing for zero-cost and instant load times.
-* **Benefit:** Infinite cost-free sharing for online peers and eliminated redundant egress costs through local browser storage and PWA cache gates.
+* **Benefit:** Infinite cost-free sharing for online peers and eliminated redundant egress costs through local browser storage.
 
 ### E. Storage Intelligence
 Empowering users with absolute clarity on their storage economy.
 * **Benefit:** A gorgeous interface that maps out usage and facilitates smart spring-cleaning of massive duplicate or oversized media assets.
 
----
-
 ## 3. Execution Roadmap
 
-### Phase 12: BYOS Storage Implementation & Intelligence (COMPLETED & DEPLOYED)
+### Phase 12: BYOS Storage Implementation & Intelligence
 - [x] Database migrations: `storage_providers` table with encryption-at-rest.
 - [x] Update `vault_files` relations to support dynamic storage endpoints.
 - [x] Build backend route `/api/vault/upload-proxy` and `/api/vault/upload-request` to support server-side proxy uploads (CORS bypass).
-- [x] **Automatic Fallbacks:** Implement failsafe logic. If a user's custom bucket fails, fallback to default Supabase and show a "Storage Warning" badge.
-- [x] **Storage Analytics UI & Secure Previews:** Build a visual dashboard (donut chart for media distribution), secure previews with hover zoom, and "Smart Clean-up" tools.
+- [x] **Automatic Fallbacks:** Implement failsafe logic. If a user's custom bucket fails, fallback to default Supabase and show a "Storage Warning" UI badge.
+- [x] **Storage Analytics UI & Secure Previews:** Build a visual dashboard (donut chart for media distribution), a secure direct preview/streaming system with hover zoom transitions, and a "Smart Clean-up" tool to identify files and duplicates.
 - [x] Create UI in `/settings` for users to link custom cloud providers.
 
 ### Phase 13: Video Infrastructure Overhaul (COMPLETED & DEPLOYED)
-- [x] Deploy/Integrate LiveKit server instance.
-- [x] Refactor Video call component from manual WebRTC `RTCPeerConnection` to LiveKit React components.
+- [x] Deploy/Integrate LiveKit (or MediaSoup) server instance.
+- [x] Refactor `VideoCall.tsx` from manual WebRTC `RTCPeerConnection` to LiveKit React components.
 - [x] Implement robust reconnection and bandwidth auto-scaling (Simulcast).
-- [x] **Bug Fixes & Hardening:** Resolved camera locks, secured mobile permissions via early-gesture activation, updated service worker cache-busting, and passed all 30/30 security checks.
+- [x] **Bug Fixes & Hardening:** Fully resolved "Device in use" camera lock, secured mobile permissions via early-gesture activation, updated service worker cache-busting, and passed all 30/30 deployment security checks.
 
-### Phase 14: Security Hardening (COMPLETED & INTEGRATED)
-- [x] Upstash sliding-window rate limiters checking token allocations.
-- [x] **E2EE Sandbox:** Interactive Web Crypto API client-side PBKDF2 symmetric key derivation and AES-GCM-256 local message encryption simulator.
-- [x] **PostgreSQL Audit Logging:** Stateful Postgres database console simulating Row-Level Security (RLS) locks for `guest` vs `member` queries.
+### Phase 14: Security Hardening (IN PROGRESS)
+- [x] **Database Security Linter Hardening:** Completed 30/30 security audit checks. Recreated storage views (`v_duplicate_files`, `v_stale_files`) with `WITH (security_invoker = true)`, locked function scopes (`SET search_path = public`), revoked public execution permissions on security definer functions, restricted direct HTTP access to materialized views, and secured table RLS insert policies.
+- [ ] Add Redis/Upstash rate limiting to API routes to prevent upload abuse.
+- [ ] Implement Web Crypto API for End-to-End Encrypted (E2EE) chat messages.
+- [ ] Implement database Audit Logging (`audit_logs` table) for all vault accesses.
 
-### Phase 15: Hybrid P2P & Edge Caching (COMPLETED & INTEGRATED)
-- [x] **PWA Cache Interceptor Simulator:** Dynamic Online/Offline toggles, matching static assets (`globals.css`, `manifest.json`) inside the cache, and bypassing dynamic endpoints with fallback streams.
-- [x] **Technical FAQ Accordion:** Glassmorphic sleek FAQ cards detailing CORS bypass, SFU bandwidth parameters, and zero-knowledge encryption keys.
-
----
-
-## 4. Public Showcase Tour Overlay & Interactive Sandboxes
-
-To establish engineering trust with colleagues and recruiters prior to logging in, the Connect Showcase Tour Overlay has been modularized and enriched with interactive technical playgrounds:
-
-### A. Modular Directory Architecture
-Components are split cleanly to prevent parent component re-renders:
-* `PlatformTour.tsx`: Coordinates active tab selections and modal shell wrappers.
-* `TourOverview.tsx`: Platform motivation, pillars, and Phase roadmap lists.
-* `TourTech.tsx`: Specs JSON console, stats cards, and WebRTC hardware diagnostic scanner.
-* `TourCreator.tsx`: Personal resume, skill tag inspector, SIH mentorships, and signature projects.
-* `TourDocs.tsx`: collapsible Explorer tree, flowchart visualizers, PWA caching, E2EE vault, and Sleek FAQs.
-
-### B. Interactive Sandboxes
-1. **WebRTC Live Diagnostics Scanner:** Probes actual media endpoints counting microphones/webcams and caching engines.
-2. **PostgreSQL RLS Simulator Console:** Performs live audits of database rows, blocking unauthorized users and granting verified session access.
-3. **PWA Cache Interceptor Visualizer:** Tests service worker routing gates, serving cached files offline and bypass codes instantly.
-4. **E2EE Zero-Knowledge Cryptographic Vault:** Lets visitors derive 256-bit symmetric keys from passphrases, encrypt messages locally, audit Postgres ciphers, and decrypt payloads.
-5. **Interactive Skills Inspector:** Stateful button elements inside the matrix that slide openproficiency bars and real-world implementation facts on demand.
+### Phase 15: Hybrid P2P & Edge Caching
+- [ ] **[NEW] Direct P2P File Sharing:** Implement WebRTC Data Channels for direct file transfers when both users are online, bypassing the cloud Vault entirely for infinite, zero-cost sharing.
+- [ ] **[NEW] Local Encrypted PWA Cache (IndexedDB):** Cache heavy Vault files (4K videos/DSLR RAWs) locally after the first download to ensure instant re-loads and save egress bandwidth.

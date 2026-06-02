@@ -179,7 +179,9 @@ $$;
 -- =============================================================
 -- 6. View for duplicate detection (on-demand by batch-delete/cleanup API)
 -- =============================================================
-CREATE OR REPLACE VIEW v_duplicate_files AS
+CREATE OR REPLACE VIEW v_duplicate_files 
+WITH (security_invoker = true) 
+AS
 SELECT
   vf.file_hash,
   vf.vault_id,
@@ -200,7 +202,9 @@ HAVING COUNT(*) > 1;
 -- =============================================================
 -- 7. View for stale files (dormant for 90+ days)
 -- =============================================================
-CREATE OR REPLACE VIEW v_stale_files AS
+CREATE OR REPLACE VIEW v_stale_files 
+WITH (security_invoker = true) 
+AS
 SELECT
   vf.id,
   vf.vault_id,
