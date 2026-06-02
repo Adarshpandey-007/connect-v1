@@ -1,4 +1,4 @@
-import { createClient } from '@/lib/supabase/server';
+import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { NextResponse } from 'next/server';
 
 export async function GET() {
@@ -10,15 +10,17 @@ export async function GET() {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // Proactively refresh stats to get up-to-date values, ignoring errors if refresh function isn't fully ready
+    const adminClient = createAdminClient();
+
+    // Proactively refresh stats using admin client to bypass guest RPC execute restrictions
     try {
-      await supabase.rpc('refresh_storage_stats');
+      await adminClient.rpc('refresh_storage_stats');
     } catch (rpcErr) {
       console.warn('Could not execute refresh_storage_stats RPC concurrently:', rpcErr);
     }
 
-    // 1. Fetch aggregated stats from materialized view
-    const { data: stats, error: statsError } = await supabase
+    // 1. Fetch aggregated stats from materialized view via admin client to bypass REST view query restrictions
+    const { data: stats, error: statsError } = await adminClient
       .from('mv_storage_stats')
       .select('*')
       .eq('user_id', user.id);
