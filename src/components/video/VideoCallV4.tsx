@@ -118,7 +118,7 @@ async function requestMediaPermissions(): Promise<{
     error = 'Microphone access denied. Please allow microphone permission to make calls.'
   }
 
-  // Step 3: Try video only (optional — camera might be in use by another app)
+  // Step 3: Try video only (optional — camera might be in use or previously denied)
   try {
     const videoStream = await navigator.mediaDevices.getUserMedia({ video: true })
     videoGranted = true
@@ -126,8 +126,14 @@ async function requestMediaPermissions(): Promise<{
   } catch (err: any) {
     const reason = err.name
     if (reason === 'NotAllowedError') {
-      console.warn('[VideoCallV4] Camera permission denied by user')
-      // Don't block the call — just note it
+      console.warn('[VideoCallV4] Camera permission denied or previously blocked')
+      // On mobile, if the camera was previously denied, the browser won't
+      // re-prompt — it just throws immediately. Show guidance.
+      toast('Camera access denied. To enable: tap the 🔒 icon in the address bar → Site settings → Camera → Allow.', {
+        icon: '📷',
+        duration: 6000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #f59e0b' },
+      })
     } else if (reason === 'NotReadableError' || reason === 'AbortError') {
       console.warn('[VideoCallV4] Camera device is in use by another application')
       toast('Camera is in use by another app. Joining with audio only.', {
@@ -302,41 +308,91 @@ export default function VideoCallV4({
   }, [conversationId, currentUser.id, isGroup, partnerName, supabase, callPhase, startRinging, stopRinging, clearToken])
 
   // ─── Call Actions ──────────────────────────────────────────────
-  const initiateCall = async () => {
-    setCallPhase('ringing')
+  // CRITICAL: On mobile browsers, getUserMedia MUST be the very first
+  // async operation after the user's tap/click. Any setState or network
+  // call before it will "consume" the user gesture activation, causing
+  // the browser to silently block the camera permission prompt.
 
-    // Send ring signal first so the other person sees the incoming call
+  const initiateCall = async () => {
+    // Step 1: Request camera+mic permissions IMMEDIATELY from the click.
+    // This MUST happen before any setState or channel.send calls.
+    setPermissionError(null)
+    const result = await requestMediaPermissions()
+
+    if (result.error && !result.audioGranted) {
+      // Fatal: no audio at all — can't make a call
+      setPermissionError(result.error)
+      toast.error(result.error, {
+        duration: 6000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #f85149' },
+      })
+      return
+    }
+
+    // Step 2: Store grants so LiveKitRoom gets the right config
+    setMediaGrants({
+      video: result.videoGranted,
+      audio: result.audioGranted,
+    })
+
+    if (!result.videoGranted && result.audioGranted) {
+      toast('Joining call with audio only — camera unavailable.', {
+        icon: '🎤',
+        duration: 3000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #58a6ff' },
+      })
+    }
+
+    // Step 3: NOW send the ring signal (permissions are already granted)
     channelRef.current?.send({
       type: 'broadcast',
       event: 'call-signal',
       payload: { type: 'call-request', sender_id: currentUser.id },
     })
 
-    // Request permissions from the user gesture context (click).
-    // This is critical for mobile browsers which require user activation.
-    const granted = await requestPermissionsAndConnect()
-    if (!granted) {
-      // Permission denied — cancel the call signal
-      channelRef.current?.send({
-        type: 'broadcast',
-        event: 'call-signal',
-        payload: { type: 'call-end', sender_id: currentUser.id },
-      })
-    }
+    // Step 4: Transition to connecting
+    setCallPhase('connecting')
   }
 
   const acceptCall = async () => {
     stopRinging()
 
-    // Notify the caller that we accepted
+    // Step 1: Request permissions FIRST from the accept button tap
+    setPermissionError(null)
+    const result = await requestMediaPermissions()
+
+    if (result.error && !result.audioGranted) {
+      setPermissionError(result.error)
+      toast.error(result.error, {
+        duration: 6000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #f85149' },
+      })
+      setCallPhase('idle')
+      return
+    }
+
+    setMediaGrants({
+      video: result.videoGranted,
+      audio: result.audioGranted,
+    })
+
+    if (!result.videoGranted && result.audioGranted) {
+      toast('Joining call with audio only — camera unavailable.', {
+        icon: '🎤',
+        duration: 3000,
+        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #58a6ff' },
+      })
+    }
+
+    // Step 2: NOW notify the caller that we accepted
     channelRef.current?.send({
       type: 'broadcast',
       event: 'call-signal',
       payload: { type: 'call-accept', sender_id: currentUser.id },
     })
 
-    // Request permissions from the accept button click gesture
-    await requestPermissionsAndConnect()
+    // Step 3: Transition to connecting
+    setCallPhase('connecting')
   }
 
   const rejectCall = () => {
