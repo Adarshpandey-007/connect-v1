@@ -11,23 +11,67 @@ export async function GET() {
     }
 
     const adminClient = createAdminClient();
+    // Use admin client if available (has service_role key), otherwise fall back to user's authenticated client
+    const queryClient = adminClient || supabase;
 
-    // Proactively refresh stats using admin client to bypass guest RPC execute restrictions
+    // Proactively refresh stats, ignoring errors if refresh function isn't available or permissioned
     try {
-      await adminClient.rpc('refresh_storage_stats');
+      await queryClient.rpc('refresh_storage_stats');
     } catch (rpcErr) {
-      console.warn('Could not execute refresh_storage_stats RPC concurrently:', rpcErr);
+      console.warn('Could not execute refresh_storage_stats RPC:', rpcErr);
     }
 
-    // 1. Fetch aggregated stats from materialized view via admin client to bypass REST view query restrictions
-    const { data: stats, error: statsError } = await adminClient
+    let stats: any[] | null = null;
+    let statsError: any = null;
+
+    // Try materialized view first (requires admin client or SELECT grant)
+    const viewResult = await queryClient
       .from('mv_storage_stats')
       .select('*')
       .eq('user_id', user.id);
 
-    if (statsError) {
-      console.error('[storage-stats] stats view query error:', statsError);
-      return NextResponse.json({ error: statsError.message }, { status: 500 });
+    if (!viewResult.error) {
+      stats = viewResult.data;
+    } else {
+      console.warn('[storage-stats] Materialized view unavailable, falling back to vault_files:', viewResult.error.message);
+
+      // Fallback: compute stats directly from vault_files (accessible via RLS)
+      const { data: files, error: filesError } = await supabase
+        .from('vault_files')
+        .select('type, size')
+        .eq('user_id', user.id);
+
+      if (filesError) {
+        console.error('[storage-stats] fallback query error:', filesError);
+        return NextResponse.json({ error: filesError.message }, { status: 500 });
+      }
+
+      // Categorize files the same way the materialized view does
+      const categorize = (type: string): string => {
+        if (!type) return 'Other';
+        const t = type.toLowerCase();
+        if (t.startsWith('image/')) return 'Photos';
+        if (t.startsWith('video/')) return 'Videos';
+        if (t.startsWith('application/pdf') || t.startsWith('text/') || t.includes('document') || t.includes('spreadsheet') || t.includes('presentation')) return 'Documents';
+        return 'Other';
+      };
+
+      // Aggregate manually
+      const aggregated: Record<string, { total_bytes: number; file_count: number }> = {};
+      for (const file of (files || [])) {
+        const cat = categorize(file.type || '');
+        if (!aggregated[cat]) aggregated[cat] = { total_bytes: 0, file_count: 0 };
+        aggregated[cat].total_bytes += Number(file.size || 0);
+        aggregated[cat].file_count += 1;
+      }
+
+      stats = Object.entries(aggregated).map(([category, data]) => ({
+        user_id: user.id,
+        category,
+        total_bytes: data.total_bytes,
+        file_count: data.file_count,
+        storage_provider_id: null,
+      }));
     }
 
     // 2. Fetch provider metadata for labeling
