@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
+import { checkRateLimit } from '@/lib/security/rate-limit';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024; // 10 GB hard limit
 
@@ -12,6 +13,25 @@ interface UploadRequestBody {
 
 export async function POST(req: NextRequest) {
   try {
+    // ── 0. Edge-level Rate Limiting ───────────────────────────
+    const ip = (req as any).ip || req.headers.get('x-forwarded-for') || '127.0.0.1';
+    const rateLimitKey = `upload_request_${ip}`;
+
+    const limitCheck = await checkRateLimit(rateLimitKey);
+    if (!limitCheck.success) {
+      return NextResponse.json(
+        { error: 'Too many upload requests. Please try again in 10 minutes.' },
+        {
+          status: 429,
+          headers: {
+            'X-RateLimit-Limit': limitCheck.limit.toString(),
+            'X-RateLimit-Remaining': limitCheck.remaining.toString(),
+            'X-RateLimit-Reset': limitCheck.reset.toString(),
+          },
+        }
+      );
+    }
+
     // ── 1. Parse & validate request body ──────────────────────
     const body: UploadRequestBody = await req.json();
     const { fileName, fileType, fileSize, vaultId } = body;

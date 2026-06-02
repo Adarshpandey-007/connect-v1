@@ -17,6 +17,8 @@
     "@livekit/components-styles": "^1.2.0",
     "@supabase/ssr": "^0.10.2",
     "@supabase/supabase-js": "^2.103.3",
+    "@upstash/ratelimit": "^2.0.8",
+    "@upstash/redis": "^1.38.0",
     "emoji-picker-react": "^4.18.0",
     "livekit-client": "^2.19.1",
     "livekit-server-sdk": "^2.15.4",

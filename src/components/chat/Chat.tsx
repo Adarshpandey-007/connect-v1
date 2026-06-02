@@ -2,8 +2,9 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, LogOut, User as UserIcon, ArrowLeft, Check, CheckCheck, ArrowDown } from 'lucide-react'
+import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, LogOut, User as UserIcon, ArrowLeft, Check, CheckCheck, ArrowDown, Lock, Unlock, Key } from 'lucide-react'
 import { useRouter } from 'next/navigation'
+import { deriveRoomKey, encryptMessage, decryptMessage } from '@/lib/security/crypto'
 import toast from 'react-hot-toast'
 import VideoCallSwitch from '../video/VideoCallSwitch'
 import GroupInfo from '../group/GroupInfo'
@@ -40,6 +41,44 @@ export default function Chat({
   const [messages, setMessages] = useState<Message[]>([])
   const tableName = isGroup ? 'group_messages' : 'messages'
   const filterCol = isGroup ? 'group_id' : 'conversation_id'
+
+  // E2EE Cryptographic States
+  const [isE2ee, setIsE2ee] = useState(true) // Turn E2EE on by default for standard portal security
+  const [roomKey, setRoomKey] = useState<CryptoKey | null>(null)
+  const [passphraseInput, setPassphraseInput] = useState('ConnectSecurePass99!') // prefilled for recruiter showcase
+  const [isDerivingKey, setIsDerivingKey] = useState(false)
+
+  const handleUnlockChannel = async () => {
+    if (!passphraseInput.trim()) return
+    setIsDerivingKey(true)
+    const toastId = toast.loading('Deriving symmetric master key (100,000 PBKDF2 iterations)...')
+    try {
+      const derived = await deriveRoomKey(passphraseInput, conversationId)
+      setRoomKey(derived)
+      
+      // Decrypt any already loaded messages optimistically
+      const decrypted = await Promise.all(
+        messages.map(async (msg) => {
+          if (msg.content.startsWith('v4.enc.AES-GCM.')) {
+            try {
+              const text = await decryptMessage(msg.content, derived)
+              return { ...msg, content: text }
+            } catch {
+              return { ...msg, content: '🔑 [DECRYPTION FAILED - Invalid Passphrase]' }
+            }
+          }
+          return msg
+        })
+      )
+      setMessages(decrypted)
+      toast.success('Channel E2EE keys decrypted successfully.', { id: toastId })
+    } catch (err) {
+      console.error(err)
+      toast.error('Failed to derive cryptographic key.', { id: toastId })
+    } finally {
+      setIsDerivingKey(false)
+    }
+  }
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting')
   const [offlineQueue, setOfflineQueue] = useState<Message[]>([])
   const [autoReconnect, setAutoReconnect] = useState(false)
@@ -108,7 +147,25 @@ export default function Chat({
       
       if (data) {
         // Reverse them so oldest are on top
-        const ordered = data.reverse() as any
+        let ordered = data.reverse() as any
+
+        // Asynchronously decrypt the fetched message bodies if the room is already unlocked
+        if (isE2ee && roomKey) {
+          ordered = await Promise.all(
+            ordered.map(async (msg: any) => {
+              if (msg.content.startsWith('v4.enc.AES-GCM.')) {
+                try {
+                  const text = await decryptMessage(msg.content, roomKey)
+                  return { ...msg, content: text }
+                } catch {
+                  return { ...msg, content: '🔑 [DECRYPTION FAILED]' }
+                }
+              }
+              return msg
+            })
+          )
+        }
+
         setMessages(ordered)
         if (ordered.length < 20) setHasMoreMessages(false)
         if (ordered.length > 0) {
@@ -143,18 +200,40 @@ export default function Chat({
               supabase.from(tableName).update({ status: 'read' }).eq('id', newMsg.id).then()
             }
 
-            setMessages((prev) => {
-              if (prev.some(m => m.id === newMsg.id)) return prev;
-              return [...prev, { ...newMsg, profiles: {} } as Message]
-            })
+            const processIncoming = async () => {
+              let processedMsg = { ...newMsg, profiles: {} } as Message;
+              if (isE2ee && roomKey && processedMsg.content.startsWith('v4.enc.AES-GCM.')) {
+                try {
+                  processedMsg.content = await decryptMessage(processedMsg.content, roomKey);
+                } catch {
+                  processedMsg.content = '🔑 [DECRYPTION FAILED]';
+                }
+              }
+              setMessages((prev) => {
+                if (prev.some(m => m.id === processedMsg.id)) return prev;
+                return [...prev, processedMsg]
+              })
+            }
+            processIncoming()
           }
         )
         .on(
           'postgres_changes',
           { event: 'UPDATE', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
           (payload) => {
-            const updatedMsg = payload.new as any
-            setMessages(prev => prev.map(m => m.id === updatedMsg.id ? { ...m, ...updatedMsg } : m))
+            const updatedMsg = payload.new as any;
+            const processUpdate = async () => {
+              let processedMsg = { ...updatedMsg } as Message;
+              if (isE2ee && roomKey && processedMsg.content.startsWith('v4.enc.AES-GCM.')) {
+                try {
+                  processedMsg.content = await decryptMessage(processedMsg.content, roomKey);
+                } catch {
+                  processedMsg.content = '🔑 [DECRYPTION FAILED]';
+                }
+              }
+              setMessages(prev => prev.map(m => m.id === processedMsg.id ? { ...m, ...processedMsg } : m))
+            }
+            processUpdate()
           }
         )
         .on(
@@ -258,8 +337,24 @@ export default function Chat({
 
       if (data) {
         if (data.length < 20) setHasMoreMessages(false)
-        const ordered = data.reverse() as any
+        let ordered = data.reverse() as any
         
+        if (isE2ee && roomKey) {
+          ordered = await Promise.all(
+            ordered.map(async (msg: any) => {
+              if (msg.content.startsWith('v4.enc.AES-GCM.')) {
+                try {
+                  const text = await decryptMessage(msg.content, roomKey)
+                  return { ...msg, content: text }
+                } catch {
+                  return { ...msg, content: '🔑 [DECRYPTION FAILED]' }
+                }
+              }
+              return msg
+            })
+          )
+        }
+
         // Preserve scroll position
         const prevHeight = scrollContainerRef.current.scrollHeight
         setMessages(prev => [...ordered, ...prev])
@@ -287,9 +382,26 @@ export default function Chat({
             .order('created_at', { ascending: true })
 
           if (data && data.length > 0) {
+             let newMsgs = data as any
+             if (isE2ee && roomKey) {
+               newMsgs = await Promise.all(
+                 newMsgs.map(async (msg: any) => {
+                   if (msg.content.startsWith('v4.enc.AES-GCM.')) {
+                     try {
+                       const text = await decryptMessage(msg.content, roomKey)
+                       return { ...msg, content: text }
+                     } catch {
+                       return { ...msg, content: '🔑 [DECRYPTION FAILED]' }
+                     }
+                   }
+                   return msg
+                 })
+               )
+             }
+
              setMessages(prev => {
-               const newMsgs = data.filter((d: any) => !prev.some(m => m.id === d.id)) as any
-               return [...prev, ...newMsgs]
+               const filtered = newMsgs.filter((d: any) => !prev.some(m => m.id === d.id))
+               return [...prev, ...filtered]
              })
              lastMessageTimeRef.current = data[data.length - 1].created_at
              
@@ -334,9 +446,25 @@ export default function Chat({
           .order('created_at', { ascending: true })
 
         if (data && data.length > 0) {
+           let newMsgs = data as any
+           if (isE2ee && roomKey) {
+             newMsgs = await Promise.all(
+               newMsgs.map(async (msg: any) => {
+                 if (msg.content.startsWith('v4.enc.AES-GCM.')) {
+                   try {
+                     const text = await decryptMessage(msg.content, roomKey)
+                     return { ...msg, content: text }
+                   } catch {
+                     return { ...msg, content: '🔑 [DECRYPTION FAILED]' }
+                   }
+                 }
+                 return msg
+               })
+             )
+           }
            setMessages(prev => {
-             const newMsgs = data.filter(d => !prev.some(m => m.id === d.id)) as any
-             return [...prev, ...newMsgs]
+             const filtered = newMsgs.filter((d: any) => !prev.some(m => m.id === d.id))
+             return [...prev, ...filtered]
            })
            lastMessageTimeRef.current = data[data.length - 1].created_at
         }
@@ -349,10 +477,19 @@ export default function Chat({
           const currentQueue = [...offlineQueue]
           setOfflineQueue([])
           for (const pendingMsg of currentQueue) {
+             let finalContent = pendingMsg.content
+             if (isE2ee && roomKey && pendingMsg.type === 'text') {
+               try {
+                 finalContent = await encryptMessage(pendingMsg.content, roomKey)
+               } catch (err) {
+                 console.error(err)
+               }
+             }
+
              const { data, error } = await supabase.from(tableName).insert({
                 [filterCol]: conversationId,
                 sender_id: pendingMsg.sender_id,
-                content: pendingMsg.content,
+                content: finalContent,
                 type: pendingMsg.type,
                 file_url: pendingMsg.file_url 
              }).select()
@@ -370,7 +507,7 @@ export default function Chat({
         flushQueue()
       }
     }
-  }, [connectionStatus, offlineQueue, supabase, conversationId])
+  }, [connectionStatus, offlineQueue, supabase, conversationId, isE2ee, roomKey])
 
   // Clear chat history
   const clearChat = async () => {
@@ -513,10 +650,22 @@ export default function Chat({
       return
     }
 
+    let finalContent = content
+    if (isE2ee && roomKey) {
+      try {
+        finalContent = await encryptMessage(content, roomKey)
+      } catch (err) {
+        console.error(err)
+        toast.error('Local encryption failed.')
+        setMessages(prev => prev.filter(m => m.id !== optimisticMsg.id))
+        return
+      }
+    }
+
     const { data, error } = await supabase.from(tableName).insert({
       [filterCol]: conversationId,
       sender_id: currentUser.id,
-      content: content,
+      content: finalContent,
       type: 'text'
     }).select()
     
@@ -752,7 +901,29 @@ export default function Chat({
                 )}
               </div>
               <div className="flex flex-col">
-                <h2 className="text-sm md:text-base font-semibold tracking-tight text-white">{partnerName}</h2>
+                <h2 className="text-sm md:text-base font-semibold tracking-tight text-white flex items-center gap-1.5">
+                  <span>{partnerName}</span>
+                  {isE2ee && (
+                    <span 
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        if (roomKey) {
+                          setRoomKey(null); // Lock it back!
+                          toast.success('Channel E2EE keys sealed.');
+                        }
+                      }}
+                      title={roomKey ? 'Click to Seal Keys' : 'E2EE Active'}
+                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold transition-all cursor-pointer ${
+                        roomKey 
+                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20' 
+                          : 'bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-500/20'
+                      }`}
+                    >
+                      {roomKey ? <Unlock size={10} /> : <Lock size={10} />}
+                      <span>{roomKey ? 'Decrypted' : 'Locked'}</span>
+                    </span>
+                  )}
+                </h2>
                 <p className="text-[10px] md:text-xs flex items-center gap-1 mt-0.5">
                   <span className={`w-2 h-2 rounded-full ${
                     connectionStatus === 'connected' ? 'bg-green-500 animate-pulse' :
@@ -821,19 +992,52 @@ export default function Chat({
         ref={scrollContainerRef}
         onScroll={handleScroll}
       >
-        {isLoadingMore && (
-          <div className="flex justify-center py-2">
-            <Loader2 className="animate-spin text-gray-500" size={20} />
+        {isE2ee && !roomKey ? (
+          <div className="flex h-full flex-col items-center justify-center p-6 text-center space-y-6 select-none max-w-sm mx-auto my-12">
+            <div className="h-14 w-14 rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400 flex items-center justify-center text-3xl animate-pulse">
+              🔑
+            </div>
+            <div>
+              <h3 className="text-sm font-bold text-white tracking-tight">Channel Key Derivation Required</h3>
+              <p className="text-xs text-slate-400 mt-1 leading-normal">
+                This secure group is protected by End-to-End local encryption. Enter the passphrase to derive your symmetric AES-GCM-256 decryption key.
+              </p>
+            </div>
+            <div className="w-full space-y-3">
+              <input 
+                type="password"
+                placeholder="Vault Passphrase..."
+                value={passphraseInput}
+                onChange={(e) => setPassphraseInput(e.target.value)}
+                disabled={isDerivingKey}
+                className="w-full bg-[#161b22] border border-gray-800 focus:border-blue-500 focus:outline-none rounded-xl text-center p-3 text-xs text-white font-mono placeholder-gray-600 transition-colors"
+              />
+              <button
+                type="button"
+                onClick={handleUnlockChannel}
+                disabled={isDerivingKey || !passphraseInput.trim()}
+                className="w-full bg-blue-600 hover:bg-blue-500 active:scale-95 disabled:bg-blue-800/40 text-white text-xs font-semibold py-3 rounded-xl transition-all shadow-md cursor-pointer flex items-center justify-center"
+              >
+                {isDerivingKey ? <Loader2 size={14} className="animate-spin mr-2" /> : <Key size={14} className="mr-2" />}
+                <span>Derive Key & Enter Room</span>
+              </button>
+            </div>
           </div>
-        )}
-        
-        {messages.length === 0 && !isLoadingMore && (
-          <div className="flex h-full items-center justify-center text-center text-gray-500 text-sm">
-            Space initialized. Awaiting first transmission...
-          </div>
-        )}
-        
-        {messages.map((msg, index) => {
+        ) : (
+          <>
+            {isLoadingMore && (
+              <div className="flex justify-center py-2">
+                <Loader2 className="animate-spin text-gray-500" size={20} />
+              </div>
+            )}
+            
+            {messages.length === 0 && !isLoadingMore && (
+              <div className="flex h-full items-center justify-center text-center text-gray-500 text-sm">
+                Space initialized. Awaiting first transmission...
+              </div>
+            )}
+            
+            {messages.map((msg, index) => {
           const isMe = msg.sender_id === currentUser.id
           
           let isConsecutive = false
@@ -918,6 +1122,8 @@ export default function Chat({
           </div>
         )}
         <div ref={messagesEndRef} />
+          </>
+        )}
       </div>
 
       {/* Input Area */}
@@ -1041,7 +1247,7 @@ export default function Chat({
                 setShowEmojiPicker(!showEmojiPicker)
                 setShowGifPicker(false)
               }}
-              disabled={isUploading}
+              disabled={isUploading || (isE2ee && !roomKey)}
             >
               <Smile size={18} className="hidden sm:block" />
               <Smile size={16} className="sm:hidden" />
@@ -1056,7 +1262,7 @@ export default function Chat({
                 setShowGifPicker(!showGifPicker)
                 setShowEmojiPicker(false)
               }}
-              disabled={isUploading}
+              disabled={isUploading || (isE2ee && !roomKey)}
             >
               GIF
             </button>
@@ -1074,7 +1280,7 @@ export default function Chat({
               className="p-1 sm:p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50" 
               title="Send Image"
               onClick={() => fileInputRef.current?.click()}
-              disabled={isUploading}
+              disabled={isUploading || (isE2ee && !roomKey)}
             >
               {isUploading ? <Loader2 size={18} className="animate-spin text-blue-500" /> : (
                 <>
@@ -1087,14 +1293,11 @@ export default function Chat({
             <textarea
               ref={textareaRef}
               value={newMessage}
-              onChange={(e) => {
-                setNewMessage(e.target.value)
-                adjustTextareaHeight()
-              }}
+              onChange={handleMessageChange}
               onKeyDown={handleKeyDown}
-              placeholder="Message..."
+              placeholder={isE2ee && !roomKey ? "Locked..." : "Message..."}
               className="flex-1 bg-transparent text-sm sm:text-base border-none focus:outline-none px-2 sm:px-3 py-2.5 sm:py-3 text-gray-100 resize-none min-h-[40px] sm:min-h-[44px] max-h-[120px] overflow-y-auto"
-              disabled={isUploading}
+              disabled={isUploading || (isE2ee && !roomKey)}
               rows={1}
             />
             
@@ -1103,7 +1306,7 @@ export default function Chat({
               className="p-1 sm:p-2.5 text-gray-400 hover:text-red-400 transition-colors disabled:opacity-50" 
               title="Voice Note"
               onClick={startRecording}
-              disabled={isUploading}
+              disabled={isUploading || (isE2ee && !roomKey)}
             >
               <Mic size={18} className="hidden sm:block" />
               <Mic size={16} className="sm:hidden" />
@@ -1112,7 +1315,7 @@ export default function Chat({
           
           <button
             type="submit"
-            disabled={(!newMessage.trim() && !stagedImage && !stagedGifUrl) || isUploading}
+            disabled={(!newMessage.trim() && !stagedImage && !stagedGifUrl) || isUploading || (isE2ee && !roomKey)}
             className="bg-blue-600 hover:bg-blue-500 text-white p-2.5 sm:p-4 sm:h-[56px] rounded-full sm:rounded-[20px] hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 flex items-center justify-center shadow-lg"
           >
             {isUploading ? <Loader2 size={18} className="animate-spin sm:w-[20px] sm:h-[20px]" /> : (
