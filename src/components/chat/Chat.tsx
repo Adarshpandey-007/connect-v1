@@ -155,7 +155,7 @@ export default function Chat({
   }
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting')
   const [offlineQueue, setOfflineQueue] = useState<Message[]>([])
-  const [autoReconnect, setAutoReconnect] = useState(false)
+  const [autoReconnect, setAutoReconnect] = useState(true) // Turn Auto-Reconnect on by default for high-availability P2P stability
   const [reconnectTrigger, setReconnectTrigger] = useState(0)
   
   // Pagination & Typings
@@ -224,12 +224,13 @@ export default function Chat({
         let ordered = data.reverse() as any
 
         // Asynchronously decrypt the fetched message bodies if the room is already unlocked
-        if (isE2ee && roomKey) {
+        const activeKey = roomKeyRef.current
+        if (isE2ee && activeKey) {
           ordered = await Promise.all(
             ordered.map(async (msg: any) => {
               if (msg.content.startsWith('v4.enc.AES-GCM.')) {
                 try {
-                  const text = await decryptMessage(msg.content, roomKey)
+                  const text = await decryptMessage(msg.content, activeKey)
                   return { ...msg, content: text }
                 } catch {
                   return { ...msg, content: '🔑 [DECRYPTION FAILED]' }
@@ -420,12 +421,13 @@ export default function Chat({
         if (data.length < 20) setHasMoreMessages(false)
         let ordered = data.reverse() as any
         
-        if (isE2ee && roomKey) {
+        const activeKey = roomKeyRef.current
+        if (isE2ee && activeKey) {
           ordered = await Promise.all(
             ordered.map(async (msg: any) => {
               if (msg.content.startsWith('v4.enc.AES-GCM.')) {
                 try {
-                  const text = await decryptMessage(msg.content, roomKey)
+                  const text = await decryptMessage(msg.content, activeKey)
                   return { ...msg, content: text }
                 } catch {
                   return { ...msg, content: '🔑 [DECRYPTION FAILED]' }
@@ -528,12 +530,13 @@ export default function Chat({
 
         if (data && data.length > 0) {
            let newMsgs = data as any
-           if (isE2ee && roomKey) {
+           const activeKey = roomKeyRef.current
+           if (isE2ee && activeKey) {
              newMsgs = await Promise.all(
                newMsgs.map(async (msg: any) => {
                  if (msg.content.startsWith('v4.enc.AES-GCM.')) {
                    try {
-                     const text = await decryptMessage(msg.content, roomKey)
+                     const text = await decryptMessage(msg.content, activeKey)
                      return { ...msg, content: text }
                    } catch {
                      return { ...msg, content: '🔑 [DECRYPTION FAILED]' }
@@ -559,9 +562,10 @@ export default function Chat({
           setOfflineQueue([])
           for (const pendingMsg of currentQueue) {
              let finalContent = pendingMsg.content
-             if (isE2ee && roomKey && pendingMsg.type === 'text') {
+             const activeKey = roomKeyRef.current
+             if (isE2ee && activeKey && pendingMsg.type === 'text') {
                try {
-                 finalContent = await encryptMessage(pendingMsg.content, roomKey)
+                 finalContent = await encryptMessage(pendingMsg.content, activeKey)
                } catch (err) {
                  console.error(err)
                }
