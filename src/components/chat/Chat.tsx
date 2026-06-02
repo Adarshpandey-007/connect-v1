@@ -259,7 +259,7 @@ export default function Chat({
 
       // Clean up any existing channel with the same name from Supabase client cache to prevent duplicate subscription errors
       const existingChannel = supabase.getChannels().find(
-        (c: any) => c.name === `realtime:chat_room_${conversationId}` || c.name === `chat_room_${conversationId}`
+        (c: any) => c.topic === `realtime:chat_room_${conversationId}` || c.topic === `chat_room_${conversationId}` || c.name === `realtime:chat_room_${conversationId}` || c.name === `chat_room_${conversationId}`
       )
       if (existingChannel) {
         supabase.removeChannel(existingChannel)
@@ -394,7 +394,7 @@ export default function Chat({
         channelRef.current = null
       }
       const existingChannel = supabase.getChannels().find(
-        (c: any) => c.name === `realtime:chat_room_${conversationId}` || c.name === `chat_room_${conversationId}`
+        (c: any) => c.topic === `realtime:chat_room_${conversationId}` || c.topic === `chat_room_${conversationId}` || c.name === `realtime:chat_room_${conversationId}` || c.name === `chat_room_${conversationId}`
       )
       if (existingChannel) {
         supabase.removeChannel(existingChannel)
