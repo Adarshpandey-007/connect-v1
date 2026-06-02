@@ -41,24 +41,25 @@ export default function DonutChart({
 
   // Compute cumulative offsets
   let cumulativePercent = 0
-  const arcs = segments
-    .filter(s => s.bytes > 0)
-    .map(segment => {
-      const percent = totalBytes > 0 ? segment.bytes / totalBytes : 0
-      const dashLength = circumference * percent
-      const dashGap = circumference - dashLength
-      // Rotate so segments start from 12 o'clock (-90°), then offset by cumulative
-      const rotation = -90 + cumulativePercent * 360
-      cumulativePercent += percent
+  const arcs = []
+  
+  for (const segment of segments) {
+    if (segment.bytes <= 0) continue
+    const percent = totalBytes > 0 ? segment.bytes / totalBytes : 0
+    const dashLength = circumference * percent
+    const dashGap = circumference - dashLength
+    // Rotate so segments start from 12 o'clock (-90°), then offset by cumulative
+    const rotation = -90 + cumulativePercent * 360
+    cumulativePercent += percent
 
-      return {
-        ...segment,
-        percent,
-        dashArray: `${dashLength} ${dashGap}`,
-        rotation,
-        color: CATEGORY_COLORS[segment.category] || '#6B7280',
-      }
+    arcs.push({
+      ...segment,
+      percent,
+      dashArray: `${dashLength} ${dashGap}`,
+      rotation,
+      color: CATEGORY_COLORS[segment.category] || '#6B7280',
     })
+  }
 
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return '0 B'

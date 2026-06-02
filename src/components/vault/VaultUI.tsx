@@ -67,7 +67,7 @@ export default function VaultUI({
     fetchFiles()
   }, [vaultId])
 
-  const fetchVaultDetails = async () => {
+  async function fetchVaultDetails() {
     const { data } = await supabase.from('vaults').select('owner_id, type').eq('id', vaultId).single()
     if (data) {
       setVaultDetails(data)
@@ -84,7 +84,7 @@ export default function VaultUI({
     }
   }
 
-  const fetchFiles = async () => {
+  async function fetchFiles() {
     const { data, error } = await supabase
       .from('vault_files')
       .select('*')

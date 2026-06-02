@@ -19,7 +19,7 @@ export default function StorageAnalytics({ currentUser, vaultId }: StorageAnalyt
     fetchStats()
   }, [vaultId])
 
-  const fetchStats = async () => {
+  async function fetchStats() {
     try {
       const res = await fetch('/api/vault/storage-stats')
       if (res.ok) {

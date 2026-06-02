@@ -12,8 +12,6 @@ import '@livekit/components-styles'
 import '@/styles/livekit-theme.css'
 import {
   Video,
-  Mic,
-  MicOff,
   VideoOff,
   PhoneOff,
   Phone,
@@ -212,43 +210,7 @@ export default function VideoCallV4({
     }
   }, [])
 
-  // ─── Permission Request & Transition to Connecting ─────────────
-  // Called from user gesture handlers (initiateCall, acceptCall)
-  // so the permission prompt fires correctly on mobile browsers.
-  const requestPermissionsAndConnect = useCallback(async () => {
-    setCallPhase('requesting-permissions')
-    setPermissionError(null)
 
-    const result = await requestMediaPermissions()
-
-    if (result.error && !result.audioGranted) {
-      // Fatal: no audio at all — can't make a call
-      setPermissionError(result.error)
-      toast.error(result.error, {
-        duration: 6000,
-        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #f85149' },
-      })
-      setCallPhase('idle')
-      return false
-    }
-
-    // Store what was granted so LiveKitRoom is configured correctly
-    setMediaGrants({
-      video: result.videoGranted,
-      audio: result.audioGranted,
-    })
-
-    if (!result.videoGranted && result.audioGranted) {
-      toast('Joining call with audio only — camera unavailable.', {
-        icon: '🎤',
-        duration: 3000,
-        style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #58a6ff' },
-      })
-    }
-
-    setCallPhase('connecting')
-    return true
-  }, [])
 
   // ─── Signaling Channel (Supabase Realtime) ────────────────────
   // This channel is ONLY used for ring/accept/reject/end signals.

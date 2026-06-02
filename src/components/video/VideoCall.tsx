@@ -397,7 +397,7 @@ export default function VideoCall({ currentUser, partnerName, conversationId, is
     }
   }, [localStream, isInCall])
 
-  const startCall = async (autoRestore = false) => {
+  async function startCall(autoRestore = false) {
     if (!isChannelReady) {
       toast.error('Waiting for secure video channel to connect...')
       return
@@ -435,7 +435,7 @@ export default function VideoCall({ currentUser, partnerName, conversationId, is
     }
   }
 
-  const acceptCall = async () => {
+  async function acceptCall() {
     stopRinging()
     try {
       if (!localStreamRef.current) {
@@ -480,7 +480,7 @@ export default function VideoCall({ currentUser, partnerName, conversationId, is
     })
   }
 
-  const endCall = (sendSignal = true) => {
+  function endCall(sendSignal = true) {
     stopRinging()
     if (sendSignal && channelRef.current) {
       channelRef.current.send({

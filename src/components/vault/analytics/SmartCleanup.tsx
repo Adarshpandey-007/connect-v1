@@ -26,7 +26,7 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
     fetchCandidates()
   }, [vaultId, activeTab])
 
-  const fetchCandidates = async () => {
+  async function fetchCandidates() {
     setLoading(true)
     try {
       if (activeTab === 'duplicates') {
