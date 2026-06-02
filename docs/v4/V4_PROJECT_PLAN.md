@@ -44,11 +44,11 @@ Empowering users with absolute clarity on their storage economy.
 - [x] Implement robust reconnection and bandwidth auto-scaling (Simulcast).
 - [x] **Bug Fixes & Hardening:** Fully resolved "Device in use" camera lock, secured mobile permissions via early-gesture activation, updated service worker cache-busting, and passed all 30/30 deployment security checks.
 
-### Phase 14: Security Hardening (IN PROGRESS)
+### Phase 14: Security Hardening (COMPLETED & DEPLOYED)
 - [x] **Database Security Linter Hardening:** Completed 30/30 security audit checks. Recreated storage views (`v_duplicate_files`, `v_stale_files`) with `WITH (security_invoker = true)`, locked function scopes (`SET search_path = public`), revoked public execution permissions on security definer functions, restricted direct HTTP access to materialized views, and secured table RLS insert policies.
-- [ ] Add Redis/Upstash rate limiting to API routes to prevent upload abuse.
-- [ ] Implement Web Crypto API for End-to-End Encrypted (E2EE) chat messages.
-- [ ] Implement database Audit Logging (`audit_logs` table) for all vault accesses.
+- [x] Add Redis/Upstash rate limiting to API routes to prevent upload abuse.
+- [x] Implement Web Crypto API for End-to-End Encrypted (E2EE) chat messages.
+- [x] Implement database Audit Logging (`audit_logs` table) for all vault accesses.
 
 ### Phase 15: Hybrid P2P & Edge Caching
 - [ ] **[NEW] Direct P2P File Sharing:** Implement WebRTC Data Channels for direct file transfers when both users are online, bypassing the cloud Vault entirely for infinite, zero-cost sharing.

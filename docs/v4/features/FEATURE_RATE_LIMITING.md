@@ -1,7 +1,16 @@
 # Phase 14b — API Rate Limiting & Abuse Prevention
 
-> **Status:** Planned · **Complexity:** Medium · **Phase:** 14 (Security Hardening)
-> **Last Updated:** 2026-05-22
+> **Status:** Completed ✅ · **Complexity:** Medium · **Phase:** 14 (Security Hardening)
+> **Last Updated:** 2026-06-02
+
+> [!NOTE]
+> **Production Implementation Summary:**
+> - **Serverless Rate Limiting**: Centralized using **Upstash Redis** sliding window algorithm via `@upstash/ratelimit`. This ensures edge-compatible execution without persistent TCP connections.
+> - **Dual-Layer Defense-in-Depth**:
+>   - **First Layer (Next.js Middleware)**: Global IP-based rate limiting of 200 requests per 60-second sliding window, and approximate route-based user limits using cookie session hashes to protect endpoints like `/api/vault/upload-request` and `/api/livekit/get-token` before costly session updates.
+>   - **Second Layer (Route Handlers)**: Enforces precise, secure limiting inside API handlers using validated database `user.id` sessions.
+> - **Seamless Client Integration**: The centralized API client `apiFetch` captures `429` responses globally, shows a dark-themed toast countdown, and implements automatic background retries after the specified `Retry-After` window.
+> - **Fail-Safe Integrity**: The rate limiter runs in fail-open mode, ensuring the system remains completely operational for all users if Upstash Redis encounters network latency or service disruption.
 
 ---
 

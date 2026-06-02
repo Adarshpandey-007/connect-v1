@@ -1,10 +1,18 @@
 # Phase 14c — Database Audit Logging (Zero Trust Framework)
 
-> **Status:** 🔵 Planned
+> **Status:** Completed ✅
 > **Priority:** High
-> **Estimated Effort:** ~3–4 days
+> **Estimated Effort:** ~3–4 days (Implemented in 1 sprint)
 > **Owner:** Database & Auth Admin (Claude Opus 4.6)
 > **Reviewers:** Security Auditor, Lead Architect
+> **Last Updated:** 2026-06-02
+
+> [!NOTE]
+> **Production Implementation Summary:**
+> - **Immutable Append-Only Log Store**: The `audit_logs` table has been created with strict RLS configurations (allowing `INSERT` and `SELECT` but explicitly revoking `UPDATE` and `DELETE` privileges for authenticated users), guaranteeing complete, tamper-proof security at the database level.
+> - **PostgreSQL GUC IP Tracking Pipeline**: To pass client network information into SQL trigger functions, server-side actions set local session configuration variables (`SET LOCAL app.current_ip`) when executing queries.
+> - **Automatic Database Triggers**: Configured `AFTER INSERT OR UPDATE OR DELETE` database triggers on `vault_files` and `vault_permissions` tables, executing security-definer routines (`fn_audit_vault_files()` and `fn_audit_vault_permissions()`) to transparently capture file modifications and sharing operations without manual API hooks.
+> - **Next.js Server Audit Helper**: Integrated centralized server-side helper utility `logAuditEvent` in `src/lib/security/audit.ts` to log out-of-band events (such as `FILE_DOWNLOAD` requests, `KEY_ROTATION`, and `RATE_LIMIT_BREACH` instances) directly from Next.js server actions and API route controllers.
 
 ---
 
