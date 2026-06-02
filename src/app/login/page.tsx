@@ -4,7 +4,8 @@ import { useState } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Loader2, Lock } from 'lucide-react'
+import { Loader2, Lock, Info } from 'lucide-react'
+import PlatformTour from '@/components/login/PlatformTour'
 
 export default function LoginPage() {
   const [isLogin, setIsLogin] = useState(true)
@@ -13,6 +14,7 @@ export default function LoginPage() {
   const [username, setUsername] = useState('')
   const [loading, setLoading] = useState(false)
   const [emailSent, setEmailSent] = useState(false)
+  const [showTour, setShowTour] = useState(false)
   const router = useRouter()
   const supabase = createClient()
 
@@ -164,7 +166,20 @@ export default function LoginPage() {
             {isLogin ? 'Register here' : 'Log in instead'}
           </button>
         </div>
+
+        <div className="mt-8 pt-6 border-t border-gray-800/60 text-center">
+          <button
+            onClick={() => setShowTour(true)}
+            type="button"
+            className="inline-flex items-center space-x-2 text-xs font-semibold tracking-wide text-blue-400 hover:text-blue-300 transition-colors uppercase py-2 px-4 rounded-lg border border-blue-500/10 hover:border-blue-500/30 bg-blue-500/5 hover:bg-blue-500/10 cursor-pointer"
+          >
+            <Info size={12} />
+            <span>What is Connect? Tour & Specs</span>
+          </button>
+        </div>
       </div>
+
+      {showTour && <PlatformTour onClose={() => setShowTour(false)} />}
     </main>
   )
 }

@@ -27,14 +27,15 @@ Instead of building an SFU from scratch (highly complex), we will integrate a mo
 3. **React Integration:** Wrap the Video UI in LiveKit's `<LiveKitRoom>` context.
 
 ```tsx
-// Example V4 Target Architecture
+// Example V4 Hardened Architecture
 import { LiveKitRoom, VideoConference } from '@livekit/components-react';
 
-export default function GroupCall({ roomName, userToken }) {
+export default function GroupCall({ roomName, userToken, mediaGrants }) {
+  // video and audio are dynamically passed based on early browser checks
   return (
     <LiveKitRoom
-      video={true}
-      audio={true}
+      video={mediaGrants.video}
+      audio={mediaGrants.audio}
       token={userToken}
       serverUrl={process.env.NEXT_PUBLIC_LIVEKIT_URL}
       connect={true}
@@ -44,3 +45,19 @@ export default function GroupCall({ roomName, userToken }) {
   );
 }
 ```
+
+## 5. Production Hardening & Critical Lessons
+
+During manual verification, three major device-level integration hurdles were resolved:
+
+### A. Mobile Gesture & Media Permission Prompt Activation
+* **The Problem:** On mobile web browsers (e.g., Chrome Android, Safari iOS), any media device request (`navigator.mediaDevices.getUserMedia`) **must** be triggered as the very first operation in a direct user-initiated event (click/tap handler). If any async operations (like calling `setState`, triggering a database call, or sending signaling messages) happen prior to the request, the browser's user gesture context is lost, and the permission prompt is silently blocked.
+* **The Solution:** We restructure signaling entry points (`initiateCall()` and `acceptCall()`) to invoke a synchronous `getUserMedia` probe as the absolute first action in the click listener, before resolving any other async state or server calls.
+
+### B. Graceful "Device in Use" Handling
+* **The Problem:** In multi-browser/multi-session environments, if two clients on the same OS attempt to connect to a call using the same physical camera, the second client crashes with a `NotReadableError`.
+* **The Solution:** We run an isolated pre-check probe using `navigator.mediaDevices.getUserMedia()`. If the camera is locked by another window, we catch the error, toast the user, gracefully fall back to `video={false}` (audio-only), and connect seamlessly without a crash.
+
+### C. Build Optimization & Type Exclusions
+* **The Problem:** Vercel/Next.js builds run type checks on all source files referenced in `tsconfig.json`. Extra diagnostic scripts (e.g., using `dotenv`) will trigger build errors if those modules are designated as `devDependencies` and omitted in the production bundle.
+* **The Solution:** Configure typescript exclusions in `tsconfig.json` (`"exclude": ["node_modules", "scripts"]`) to ensure administrative tools do not disrupt automated deployment pipelines.

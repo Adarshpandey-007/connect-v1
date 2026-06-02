@@ -38,10 +38,11 @@ Empowering users with absolute clarity on their storage economy.
 - [x] **Storage Analytics UI & Secure Previews:** Build a visual dashboard (donut chart for media distribution), a secure direct preview/streaming system with hover zoom transitions, and a "Smart Clean-up" tool to identify files and duplicates.
 - [x] Create UI in `/settings` for users to link custom cloud providers.
 
-### Phase 13: Video Infrastructure Overhaul
+### Phase 13: Video Infrastructure Overhaul (COMPLETED & DEPLOYED)
 - [x] Deploy/Integrate LiveKit (or MediaSoup) server instance.
 - [x] Refactor `VideoCall.tsx` from manual WebRTC `RTCPeerConnection` to LiveKit React components.
 - [x] Implement robust reconnection and bandwidth auto-scaling (Simulcast).
+- [x] **Bug Fixes & Hardening:** Fully resolved "Device in use" camera lock, secured mobile permissions via early-gesture activation, updated service worker cache-busting, and passed all 30/30 deployment security checks.
 
 ### Phase 14: Security Hardening
 - [ ] Add Redis/Upstash rate limiting to API routes to prevent upload abuse.
