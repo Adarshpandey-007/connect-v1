@@ -257,6 +257,14 @@ export default function Chat({
     const connectChannel = () => {
       setConnectionStatus(prev => (prev === 'disconnected' ? 'reconnecting' : 'connecting'))
 
+      // Clean up any existing channel with the same name from Supabase client cache to prevent duplicate subscription errors
+      const existingChannel = supabase.getChannels().find(
+        (c: any) => c.name === `realtime:chat_room_${conversationId}` || c.name === `chat_room_${conversationId}`
+      )
+      if (existingChannel) {
+        supabase.removeChannel(existingChannel)
+      }
+
       channel = supabase
         .channel(`chat_room_${conversationId}`)
       
@@ -362,13 +370,16 @@ export default function Chat({
             setConnectionStatus('disconnected')
             
             // Auto reconnect every 2 seconds ONLY if autoReconnect is enabled
-            if (autoReconnectRef.current && !retryTimeoutRef.current) {
-              retryTimeoutRef.current = setTimeout(() => {
-                retryTimeoutRef.current = null
-                supabase.removeChannel(channel)
-                connectChannel()
-              }, 2000)
-            }
+             if (autoReconnectRef.current && !retryTimeoutRef.current) {
+               retryTimeoutRef.current = setTimeout(() => {
+                 retryTimeoutRef.current = null
+                 if (channelRef.current) {
+                   supabase.removeChannel(channelRef.current)
+                   channelRef.current = null
+                 }
+                 connectChannel()
+               }, 2000)
+             }
           }
         })
     }
@@ -378,8 +389,16 @@ export default function Chat({
     return () => {
       console.log("Cleaning up channel")
       if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
-      if (channel) supabase.removeChannel(channel)
-      channelRef.current = null
+      if (channelRef.current) {
+        supabase.removeChannel(channelRef.current)
+        channelRef.current = null
+      }
+      const existingChannel = supabase.getChannels().find(
+        (c: any) => c.name === `realtime:chat_room_${conversationId}` || c.name === `chat_room_${conversationId}`
+      )
+      if (existingChannel) {
+        supabase.removeChannel(existingChannel)
+      }
     }
   }, [supabase, currentUser.id, reconnectTrigger, conversationId])
 
