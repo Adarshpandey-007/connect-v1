@@ -21,16 +21,17 @@ All SQL scripts must be executed in order. Executing them out of sequence will r
   * Creates `conversations` and `conversation_participants` tables to isolate 1-on-1 rooms.
   * Modifies the `messages` table schema to link directly to conversation IDs and support unread status indicators (sent, delivered, read).
 
-### [03_supabase_v2_phase5.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/03_supabase_v2_phase5.sql) — Profile Settings Adjustments
-* **Purpose**: Implements schema adjustments for account configuration and display preferences.
-* **Scope**: Adds support for custom username settings and validates uniqueness checks before updating profiles.
+### [03_supabase_v2_phase5.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/03_supabase_v2_phase5.sql) — Avatars Storage Bucket Setup
+* **Purpose**: Provisions storage infrastructure for serving user avatar images.
+* **Scope**: Creates the public 'avatars' storage bucket and sets up folder-level Row-Level Security (RLS) policies to allow users to upload, update, and delete their own profile images while allowing public reads.
 
 ### [04_supabase_v3_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/04_supabase_v3_migration.sql) — Group Channels and The Vault
 * **Purpose**: Integrates group messaging and the secure cloud-storage Vault ecosystem.
 * **Scope**:
   * Creates `groups` and `group_members` tables to support multi-user channels.
-  * Creates `vaults`, `vault_files`, and `vault_permissions` tables, introducing role-based access control (Viewer, Contributor, Admin, Locked) for individual shared media folders.
-  * Sets up Row-Level Security (RLS) policies to ensure file assets are strictly accessible only by authorized group or album participants.
+  * Creates `vaults`, `vault_files`, and `vault_permissions` tables, introducing role-based access control (Viewer, Contributor, Admin) for individual shared media folders.
+  * Defines helper functions to cleanly resolve access levels and prevent circular policy evaluations.
+  * Configures the private `'vault'` bucket with custom RLS rules on `storage.objects` table.
 
 ### [05_supabase_v4_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/05_supabase_v4_migration.sql) — Bring Your Own Storage (BYOS) & Storage Analytics
 * **Purpose**: Supports decentralization of heavy media assets and adds storage efficiency tooling.
@@ -39,9 +40,12 @@ All SQL scripts must be executed in order. Executing them out of sequence will r
   * Adds `file_hash` (SHA-256 for deduplication), `last_accessed_at` (for stale tracking), and `storage_provider_id` columns to the `vault_files` table.
   * Creates the materialized view `mv_storage_stats` to aggregate storage statistics by category, and normal views (`v_duplicate_files`, `v_stale_files`) to facilitate cleanup utilities.
 
-### [06_supabase_v4_phase13_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/06_supabase_v4_phase13_migration.sql) — LiveKit SFU Integration
-* **Purpose**: Database adjustments for the Selective Forwarding Unit (SFU) video integration.
-* **Scope**: Implements adjustments to support secure room naming conventions and participants checks for LiveKit Webhook events.
+### [06_supabase_v4_phase13_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/06_supabase_v4_phase13_migration.sql) — SFU Video Call History Tracking
+* **Purpose**: Tracks room-level video communication sessions and participant connections.
+* **Scope**:
+  * Creates the `call_sessions` table (tracks room names, duration, type, status).
+  * Creates `call_participants` table (tracks connection history, durations).
+  * Implements query indexing for conversations, groups, participants, and RLS rules for call logs access.
 
 ### [07_supabase_v4_security_hardening_patch.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/07_supabase_v4_security_hardening_patch.sql) — Database Privilege Hardening
 * **Purpose**: Resolves security warnings flagged during database linters audits.

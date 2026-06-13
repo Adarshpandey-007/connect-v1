@@ -1,19 +1,15 @@
--- Migration: Connect V4 Phase 15 (Altering messages_type_check check constraint)
--- File: supabase_v5_phase15_migration.sql
--- Reversible: YES
+-- Migration: Connect V5 Message Types Check Constraint Expansion
+-- Description: Updates the allowed values check constraint on the messages.type column.
+--              Extends support to include generic attachment 'file' and WebRTC direct 'p2p-file' transfer types.
 
--- =============================================================
--- UP: Expand allowed values for messages.type
--- =============================================================
-ALTER TABLE messages DROP CONSTRAINT IF EXISTS messages_type_check;
-ALTER TABLE messages ADD CONSTRAINT messages_type_check CHECK (type IN ('text', 'image', 'audio', 'file', 'p2p-file'));
+-- -------------------------------------------------------------
+-- 1. Schema Alteration: messages_type_check Constraint
+-- -------------------------------------------------------------
 
--- =============================================================
--- DOWN: Revert messages.type allowed values back to default
--- =============================================================
--- WARNING: Any messages with type 'file' or 'p2p-file' must be updated/deleted
--- before running the rollback to prevent check constraint violations.
---
--- UPDATE messages SET type = 'text' WHERE type IN ('file', 'p2p-file');
--- ALTER TABLE messages DROP CONSTRAINT IF EXISTS messages_type_check;
--- ALTER TABLE messages ADD CONSTRAINT messages_type_check CHECK (type IN ('text', 'image', 'audio'));
+-- Drop legacy V1 message type constraint
+ALTER TABLE public.messages 
+  DROP CONSTRAINT IF EXISTS messages_type_check;
+
+-- Add updated check constraint with V5 asset types
+ALTER TABLE public.messages 
+  ADD CONSTRAINT messages_type_check CHECK (type IN ('text', 'image', 'audio', 'file', 'p2p-file'));
