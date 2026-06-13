@@ -7,6 +7,7 @@ import toast from 'react-hot-toast'
 import { ArrowLeft, HardDrive, UploadCloud, File as FileIcon, Image as ImageIcon, Video, FileText, Trash2, Download, Share2, Loader2, X, Plus, Grid, PieChart } from 'lucide-react'
 import ShareVaultModal from './ShareVaultModal'
 import StorageAnalytics from './analytics/StorageAnalytics'
+import { getCachedFile, encryptAndCacheFile } from '@/lib/cache/vault-cache'
 
 type VaultFile = {
   id: string
@@ -220,8 +221,26 @@ export default function VaultUI({
   }
 
   const downloadFile = async (fileId: string, originalName: string) => {
-    const toastId = toast.loading('Generating secure download link...')
+    const toastId = toast.loading('Checking local secure cache...')
     try {
+      // 1. Check if the file is cached locally
+      const cached = await getCachedFile(fileId)
+      if (cached) {
+        const objectUrl = URL.createObjectURL(cached.blob)
+        const link = document.createElement('a')
+        link.href = objectUrl
+        link.download = originalName || cached.fileName
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        // Clean up object URL after a short delay
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 100)
+        toast.success('Downloaded from local encrypted cache (Zero Egress!)', { id: toastId })
+        return
+      }
+
+      // 2. Fallback: Request signed URL from server
+      toast.loading('Generating secure link from server...', { id: toastId })
       const res = await fetch('/api/vault/download-request', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -232,15 +251,29 @@ export default function VaultUI({
       if (!res.ok || !data.signedUrl) {
         throw new Error(data.error || 'Download request rejected by server')
       }
-      
+
+      // 3. Download the file from the signed URL to cache it
+      toast.loading('Downloading and encrypting file locally...', { id: toastId })
+      const fileRes = await fetch(data.signedUrl)
+      if (!fileRes.ok) throw new Error('Failed to retrieve file content')
+      const buffer = await fileRes.arrayBuffer()
+      const contentType = fileRes.headers.get('Content-Type') || 'application/octet-stream'
+
+      // Encrypt and cache
+      await encryptAndCacheFile(fileId, buffer, contentType, originalName)
+
+      // Trigger user download
+      const blob = new Blob([buffer], { type: contentType })
+      const objectUrl = URL.createObjectURL(blob)
       const link = document.createElement('a')
-      link.href = data.signedUrl
+      link.href = objectUrl
       link.download = originalName
       document.body.appendChild(link)
       link.click()
       document.body.removeChild(link)
-      
-      toast.success('Download started', { id: toastId })
+      setTimeout(() => URL.revokeObjectURL(objectUrl), 100)
+
+      toast.success('Download complete (File cached locally)', { id: toastId })
     } catch (err: any) {
       toast.error(err.message || 'Failed to download file', { id: toastId })
     }

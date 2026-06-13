@@ -40,6 +40,135 @@ self.addEventListener('activate', (event) => {
   self.clients.claim();
 });
 
+const DB_NAME = 'connect-vault-cache';
+const DB_VERSION = 1;
+
+function getCachedFileFromIndexedDB(fileId) {
+  return new Promise((resolve) => {
+    const request = indexedDB.open(DB_NAME, DB_VERSION);
+    request.onupgradeneeded = () => {
+      const db = request.result;
+      if (!db.objectStoreNames.contains('files')) {
+        db.createObjectStore('files', { keyPath: 'fileId' });
+      }
+      if (!db.objectStoreNames.contains('keys')) {
+        db.createObjectStore('keys', { keyPath: 'id' });
+      }
+    };
+    request.onsuccess = () => {
+      const db = request.result;
+      try {
+        const tx = db.transaction(['files', 'keys'], 'readonly');
+        const filesStore = tx.objectStore('files');
+        const keysStore = tx.objectStore('keys');
+
+        const fileReq = filesStore.get(fileId);
+        fileReq.onsuccess = () => {
+          const cachedRecord = fileReq.result;
+          if (!cachedRecord) {
+            resolve(null);
+            return;
+          }
+
+          const keyReq = keysStore.get('master-key');
+          keyReq.onsuccess = async () => {
+            const keyRecord = keyReq.result;
+            if (!keyRecord || !keyRecord.key) {
+              resolve(null);
+              return;
+            }
+
+            try {
+              const decryptedBuffer = await crypto.subtle.decrypt(
+                { name: 'AES-GCM', iv: cachedRecord.iv },
+                keyRecord.key,
+                cachedRecord.encryptedData
+              );
+              resolve({
+                buffer: decryptedBuffer,
+                type: cachedRecord.type,
+                fileName: cachedRecord.fileName
+              });
+            } catch (err) {
+              console.error('[SW] Decryption failed:', err);
+              resolve(null);
+            }
+          };
+          keyReq.onerror = () => resolve(null);
+        };
+        fileReq.onerror = () => resolve(null);
+      } catch (err) {
+        console.error('[SW] DB transaction failed:', err);
+        resolve(null);
+      }
+    };
+    request.onerror = () => resolve(null);
+  });
+}
+
+function saveToIndexedDB(fileId, buffer, contentType) {
+  const request = indexedDB.open(DB_NAME, DB_VERSION);
+  request.onupgradeneeded = () => {
+    const db = request.result;
+    if (!db.objectStoreNames.contains('files')) {
+      db.createObjectStore('files', { keyPath: 'fileId' });
+    }
+    if (!db.objectStoreNames.contains('keys')) {
+      db.createObjectStore('keys', { keyPath: 'id' });
+    }
+  };
+  request.onsuccess = () => {
+    const db = request.result;
+    try {
+      const tx = db.transaction(['files', 'keys'], 'readwrite');
+      const filesStore = tx.objectStore('files');
+      const keysStore = tx.objectStore('keys');
+
+      const keyReq = keysStore.get('master-key');
+      keyReq.onsuccess = async () => {
+        let keyRecord = keyReq.result;
+        let key;
+        if (!keyRecord || !keyRecord.key) {
+          try {
+            key = await crypto.subtle.generateKey(
+              { name: 'AES-GCM', length: 256 },
+              true,
+              ['encrypt', 'decrypt']
+            );
+            keysStore.put({ id: 'master-key', key });
+          } catch (err) {
+            console.error('[SW] Failed to generate key:', err);
+            return;
+          }
+        } else {
+          key = keyRecord.key;
+        }
+
+        try {
+          const iv = crypto.getRandomValues(new Uint8Array(12));
+          const encryptedData = await crypto.subtle.encrypt(
+            { name: 'AES-GCM', iv },
+            key,
+            buffer
+          );
+
+          filesStore.put({
+            fileId,
+            encryptedData,
+            iv,
+            type: contentType,
+            fileName: 'cached-preview',
+            size: buffer.byteLength
+          });
+          console.log(`[SW] Cached & encrypted file: ${fileId}`);
+        } catch (err) {
+          console.error('[SW] Encryption failed:', err);
+        }
+      };
+    };
+  };
+}
+
 self.addEventListener('fetch', (event) => {
   // Skip non-GET requests (POST, PUT, DELETE should never be cached)
   if (event.request.method !== 'GET') return;
@@ -47,8 +176,44 @@ self.addEventListener('fetch', (event) => {
   // Skip WebSocket upgrade requests (LiveKit uses WSS)
   if (event.request.url.startsWith('wss://')) return;
 
-  // Skip API routes — they must always go to the server
   const url = new URL(event.request.url);
+
+  // Intercept secure previews to check / write IndexedDB Cache
+  if (url.pathname === '/api/vault/preview') {
+    const fileId = url.searchParams.get('fileId');
+    if (fileId) {
+      event.respondWith(
+        getCachedFileFromIndexedDB(fileId).then((cached) => {
+          if (cached) {
+            console.log(`[SW] Cache HIT for preview: ${fileId}`);
+            return new Response(cached.buffer, {
+              headers: {
+                'Content-Type': cached.type,
+                'Content-Length': cached.buffer.byteLength.toString(),
+                'Cache-Control': 'public, max-age=3600'
+              }
+            });
+          }
+          
+          return fetch(event.request).then((response) => {
+            if (response.status === 200) {
+              const responseClone = response.clone();
+              responseClone.arrayBuffer().then((buffer) => {
+                saveToIndexedDB(fileId, buffer, response.headers.get('Content-Type') || 'application/octet-stream');
+              }).catch(e => console.error('[SW] Failed to extract buffer for cache:', e));
+            }
+            return response;
+          });
+        }).catch((err) => {
+          console.error('[SW] Cache processing error:', err);
+          return fetch(event.request);
+        })
+      );
+      return;
+    }
+  }
+
+  // Skip API routes — they must always go to the server
   if (url.pathname.startsWith('/api/')) return;
 
   // Network-first strategy for all other requests
@@ -77,3 +242,4 @@ self.addEventListener('fetch', (event) => {
       })
   );
 });
+

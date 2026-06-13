@@ -1,6 +1,6 @@
 # Phase 14a — End-to-End Encrypted (E2EE) Chat Messages
 
-> **Status:** Completed ✅  
+> **Status:** Completed [SUCCESS]  
 > **Priority:** Critical  
 > **Estimated Effort:** 4–6 sprints (Implemented in 1 sprint)  
 > **Owner:** Security Auditor + RTC Specialist  
@@ -573,7 +573,7 @@ sequenceDiagram
     U2->>U2: AES-GCM decrypt(encryptedBackup, backupKey) → privateKeyJwk
     U2->>U2: crypto.subtle.importKey(jwk, privateKeyJwk) → CryptoKey
     U2->>IDB: Store restored CryptoKeyPair
-    U2->>U2: All existing conversations now decryptable ✅
+    U2->>U2: All existing conversations now decryptable
 ```
 
 ---

@@ -2,9 +2,10 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, LogOut, User as UserIcon, ArrowLeft, Check, CheckCheck, ArrowDown, Lock, Unlock, Key } from 'lucide-react'
+import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, LogOut, User as UserIcon, ArrowLeft, Check, CheckCheck, ArrowDown, Lock, Unlock, Key, Zap, FileText, File as FileIcon, UploadCloud, Download } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { deriveRoomKey, encryptMessage, decryptMessage } from '@/lib/security/crypto'
+import { getCachedFile, encryptAndCacheFile } from '@/lib/cache/vault-cache'
 import toast from 'react-hot-toast'
 import VideoCallSwitch from '../video/VideoCallSwitch'
 import GroupInfo from '../group/GroupInfo'
@@ -162,7 +163,504 @@ export default function Chat({
   const [isLoadingMore, setIsLoadingMore] = useState(false)
   const [hasMoreMessages, setHasMoreMessages] = useState(true)
   const [partnerTyping, setPartnerTyping] = useState(false)
+  const [isPartnerOnline, setIsPartnerOnline] = useState(false)
   const typingTimeoutRef = useRef<NodeJS.Timeout | null>(null)
+
+  // WebRTC P2P Direct File Transfer States & Refs
+  const p2pConnRef = useRef<RTCPeerConnection | null>(null)
+  const p2pChannelRef = useRef<RTCDataChannel | null>(null)
+  const p2pIncomingChunks = useRef<ArrayBuffer[]>([])
+  const p2pReceivedSize = useRef<number>(0)
+  const p2pIncomingMeta = useRef<{ name: string, size: number, type: string, hash: string } | null>(null)
+  const [p2pProgress, setP2pProgress] = useState<number | null>(null)
+  const [p2pStatus, setP2pStatus] = useState<string>('')
+  const [stagedFile, setStagedFile] = useState<File | null>(null)
+  const [isDragging, setIsDragging] = useState(false)
+  const pendingDownloadsRef = useRef<Set<string>>(new Set())
+  const downloadToastRef = useRef<string | null>(null)
+  const createdBlobUrlsRef = useRef<Set<string>>(new Set())
+  const dragCounterRef = useRef(0)
+
+  const getIceConfiguration = () => {
+    try {
+      if (process.env.NEXT_PUBLIC_ICE_SERVERS) {
+        return { iceServers: JSON.parse(process.env.NEXT_PUBLIC_ICE_SERVERS) }
+      }
+    } catch (e) {
+      console.warn("Failed to parse NEXT_PUBLIC_ICE_SERVERS in Chat", e)
+    }
+    return {
+      iceServers: [
+        { urls: 'stun:stun.l.google.com:19302' },
+        { urls: 'stun:stun1.l.google.com:19302' }
+      ]
+    }
+  }
+
+  const formatSize = (bytes: number) => {
+    if (bytes === 0) return '0 B'
+    const k = 1024
+    const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
+  }
+
+  const cleanupP2pConnection = () => {
+    setTimeout(() => {
+      setP2pProgress(null)
+      setP2pStatus('')
+    }, 2000)
+    
+    if (downloadToastRef.current) {
+      toast.dismiss(downloadToastRef.current)
+      downloadToastRef.current = null
+    }
+
+    if (p2pChannelRef.current) {
+      p2pChannelRef.current.close()
+      p2pChannelRef.current = null
+    }
+    if (p2pConnRef.current) {
+      p2pConnRef.current.close()
+      p2pConnRef.current = null
+    }
+  }
+
+  const startP2pFileTransfer = async (file: File, isResponse = false) => {
+    if (!channelRef.current) {
+      toast.error('Signaling channel not ready')
+      return
+    }
+    
+    setP2pProgress(0)
+    setP2pStatus('Connecting to peer...')
+    toast.loading(`Connecting to peer to transfer ${file.name}...`, { id: 'p2p-toast' })
+    
+    let fileHash = ''
+    try {
+      const arrayBuffer = await file.arrayBuffer()
+      const hashBuffer = await crypto.subtle.digest('SHA-256', arrayBuffer)
+      fileHash = Array.from(new Uint8Array(hashBuffer))
+        .map(b => b.toString(16).padStart(2, '0'))
+        .join('')
+    } catch (e) {
+      fileHash = 'p2p_fallback_' + Date.now()
+    }
+    
+    const fileMetadata = {
+      name: file.name,
+      size: file.size,
+      type: file.type || 'application/octet-stream',
+      hash: fileHash
+    }
+    
+    const pc = new RTCPeerConnection(getIceConfiguration())
+    p2pConnRef.current = pc
+    
+    pc.onicecandidate = (event) => {
+      if (event.candidate && channelRef.current) {
+        channelRef.current.send({
+          type: 'broadcast',
+          event: 'p2p-file-signal',
+          payload: { type: 'candidate', data: event.candidate, sender_id: currentUser.id, target_id: partnerId }
+        })
+      }
+    }
+    
+    const dc = pc.createDataChannel('file-transfer', { ordered: true })
+    dc.binaryType = 'arraybuffer'
+    p2pChannelRef.current = dc
+    
+    dc.onopen = async () => {
+      console.log('[P2P] Sender Data channel opened. Starting file stream...')
+      setP2pStatus('Sending file...')
+      
+      try {
+        const buffer = await file.arrayBuffer()
+        const chunkSize = 16384 // 16KB chunks
+        let offset = 0
+        
+        const sendNextChunk = () => {
+          while (offset < buffer.byteLength) {
+            if (dc.bufferedAmount > 1048576) {
+              setTimeout(sendNextChunk, 50)
+              return
+            }
+            
+            const chunk = buffer.slice(offset, offset + chunkSize)
+            dc.send(chunk)
+            offset += chunk.byteLength
+            
+            const pct = Math.round((offset / buffer.byteLength) * 100)
+            setP2pProgress(pct)
+            setP2pStatus(`Sending: ${pct}%`)
+          }
+          
+          dc.send('EOF')
+          console.log('[P2P] Sender complete. Sent EOF.')
+          setP2pStatus('Complete!')
+          toast.success(`Sent file: ${file.name}`, { id: 'p2p-toast' })
+          
+          if (isResponse) {
+            cleanupP2pConnection()
+            return
+          }
+          
+          encryptAndCacheFile(fileMetadata.hash, buffer, fileMetadata.type, fileMetadata.name).catch(console.error)
+
+          const localUrl = URL.createObjectURL(file)
+          createdBlobUrlsRef.current.add(localUrl)
+          const p2pContent = JSON.stringify({
+            name: file.name,
+            size: file.size,
+            hash: fileMetadata.hash,
+            isP2P: true,
+            localUrl
+          })
+          
+          const senderMsg: Message = {
+            id: 'p2p_' + Math.random().toString(36).substring(2),
+            sender_id: currentUser.id,
+            content: p2pContent,
+            type: 'p2p-file',
+            file_url: 'p2p:' + fileMetadata.hash,
+            created_at: new Date().toISOString(),
+            profiles: { email: currentUser.email, display_name: 'You' }
+          }
+          setMessages(prev => [...prev, senderMsg])
+
+          supabase.from(tableName).insert({
+            [filterCol]: conversationId,
+            sender_id: currentUser.id,
+            content: p2pContent,
+            type: 'p2p-file',
+            file_url: 'p2p:' + fileMetadata.hash
+          }).select().then(({ data, error }) => {
+            if (error) {
+              console.error('[P2P] Failed to save message record in DB:', error)
+            } else if (data && data[0]) {
+              setMessages(prev => prev.map(m => m.id === senderMsg.id ? { ...m, id: data[0].id } : m))
+            }
+          })
+
+          cleanupP2pConnection()
+        }
+        
+        sendNextChunk()
+      } catch (err) {
+        console.error('[P2P] Failed to stream file buffer:', err)
+        toast.error('File stream failed', { id: 'p2p-toast' })
+        cleanupP2pConnection()
+      }
+    }
+    
+    dc.onclose = () => {
+      console.log('[P2P] Sender Data channel closed')
+      cleanupP2pConnection()
+    }
+    
+    try {
+      const offer = await pc.createOffer()
+      await pc.setLocalDescription(offer)
+      
+      channelRef.current?.send({
+        type: 'broadcast',
+        event: 'p2p-file-signal',
+        payload: { type: 'offer', data: offer, sender_id: currentUser.id, target_id: partnerId, fileMetadata }
+      })
+    } catch (err) {
+      console.error('[P2P] Failed to initiate P2P offer:', err)
+      cleanupP2pConnection()
+    }
+  }
+
+  const handleP2pSignal = async (type: string, data: any, senderId: string, fileMetadata?: any) => {
+    console.log(`[P2P] Received signal type: ${type} from ${senderId}`)
+    
+    if (type === 'offer') {
+      p2pIncomingChunks.current = []
+      p2pReceivedSize.current = 0
+      p2pIncomingMeta.current = fileMetadata
+      
+      setP2pProgress(0)
+      setP2pStatus(`Connecting...`)
+      if (downloadToastRef.current) {
+        toast.dismiss(downloadToastRef.current)
+        downloadToastRef.current = null
+      }
+      toast.loading(`Incoming P2P file: ${fileMetadata.name} (${formatSize(fileMetadata.size)})`, { id: 'p2p-toast', duration: 4000 })
+      
+      const pc = new RTCPeerConnection(getIceConfiguration())
+      p2pConnRef.current = pc
+      
+      pc.onicecandidate = (event) => {
+        if (event.candidate && channelRef.current) {
+          channelRef.current.send({
+            type: 'broadcast',
+            event: 'p2p-file-signal',
+            payload: { type: 'candidate', data: event.candidate, sender_id: currentUser.id, target_id: senderId }
+          })
+        }
+      }
+      
+      pc.ondatachannel = (event) => {
+        const dc = event.channel
+        dc.binaryType = 'arraybuffer'
+        p2pChannelRef.current = dc
+        
+        dc.onopen = () => {
+          console.log('[P2P] Data channel opened')
+          setP2pStatus('Transferring file...')
+        }
+        
+        dc.onmessage = async (e) => {
+          if (typeof e.data === 'string') {
+            if (e.data === 'EOF') {
+              console.log('[P2P] File transfer EOF received')
+              setP2pStatus('Saving file...')
+              
+              const meta = p2pIncomingMeta.current
+              if (meta) {
+                const blob = new Blob(p2pIncomingChunks.current, { type: meta.type })
+                
+                try {
+                  const buffer = await blob.arrayBuffer()
+                  await encryptAndCacheFile(meta.hash, buffer, meta.type, meta.name)
+                  console.log(`[P2P] Saved received file to IndexedDB with hash: ${meta.hash}`)
+                } catch (cacheErr) {
+                  console.error('[P2P] Failed to save to local cache:', cacheErr)
+                }
+
+                const localUrl = URL.createObjectURL(blob)
+                createdBlobUrlsRef.current.add(localUrl)
+                
+                // Update messages state: update in-place if message with this hash already exists, or append if not.
+                setMessages(prev => {
+                  let found = false
+                  const updated = prev.map(m => {
+                    if (m.type === 'p2p-file') {
+                      try {
+                        const mMeta = JSON.parse(m.content)
+                        if (mMeta.hash === meta.hash) {
+                          found = true
+                          return {
+                            ...m,
+                            content: JSON.stringify({
+                              ...mMeta,
+                              localUrl
+                            })
+                          }
+                        }
+                      } catch (_) {}
+                    }
+                    return m
+                  })
+
+                  if (found) {
+                    return updated
+                  } else {
+                    const newMsg: Message = {
+                      id: 'p2p_' + Math.random().toString(36).substring(2),
+                      sender_id: senderId,
+                      content: JSON.stringify({
+                        name: meta.name,
+                        size: meta.size,
+                        hash: meta.hash,
+                        isP2P: true,
+                        localUrl
+                      }),
+                      type: 'p2p-file',
+                      file_url: 'p2p:' + meta.hash,
+                      created_at: new Date().toISOString(),
+                      profiles: { email: friendDetails?.email, display_name: partnerName }
+                    }
+                    return [...prev, newMsg]
+                  }
+                })
+
+                // If this transfer was explicitly requested via "Download", auto-download it immediately
+                if (pendingDownloadsRef.current.has(meta.hash)) {
+                  pendingDownloadsRef.current.delete(meta.hash)
+                  const link = document.createElement('a')
+                  link.href = localUrl
+                  link.download = meta.name
+                  document.body.appendChild(link)
+                  link.click()
+                  document.body.removeChild(link)
+                  toast.success(`Downloaded: ${meta.name}`, { id: 'p2p-toast' })
+                } else {
+                  toast.success(`Received file: ${meta.name}`, { id: 'p2p-toast' })
+                }
+              }
+              
+              cleanupP2pConnection()
+            }
+            return
+          }
+          
+          p2pIncomingChunks.current.push(e.data)
+          p2pReceivedSize.current += e.data.byteLength
+          
+          const meta = p2pIncomingMeta.current
+          if (meta) {
+            const pct = Math.round((p2pReceivedSize.current / meta.size) * 100)
+            setP2pProgress(pct)
+            setP2pStatus(`Receiving: ${pct}%`)
+          }
+        }
+        
+        dc.onclose = () => {
+          console.log('[P2P] Data channel closed')
+          cleanupP2pConnection()
+        }
+      }
+      
+      try {
+        await pc.setRemoteDescription(new RTCSessionDescription(data))
+        const answer = await pc.createAnswer()
+        await pc.setLocalDescription(answer)
+        
+        channelRef.current?.send({
+          type: 'broadcast',
+          event: 'p2p-file-signal',
+          payload: { type: 'answer', data: answer, sender_id: currentUser.id, target_id: senderId }
+        })
+      } catch (err) {
+        console.error('[P2P] Failed to answer offer:', err)
+        cleanupP2pConnection()
+      }
+      
+    } else if (type === 'answer') {
+      const pc = p2pConnRef.current
+      if (pc) {
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(data))
+        } catch (err) {
+          console.error('[P2P] Failed to set remote description answer:', err)
+          cleanupP2pConnection()
+        }
+      }
+      
+    } else if (type === 'candidate') {
+      const pc = p2pConnRef.current
+      if (pc && data) {
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(data))
+        } catch (err) {
+          console.error('[P2P] Failed to add ICE candidate:', err)
+        }
+      }
+    } else if (type === 'request-file') {
+      const { hash, name } = data
+      try {
+        const cached = await getCachedFile(hash)
+        if (cached) {
+          console.log(`[P2P] Auto-responding to file request for: ${name}`)
+          const fileObj = new File([cached.blob], name, { type: cached.blob.type })
+          startP2pFileTransfer(fileObj, true)
+        }
+      } catch (err) {
+        console.error('[P2P] Error handling request-file:', err)
+      }
+    }
+  }
+
+  const handleP2pDownload = async (hash: string, name: string, localUrl?: string) => {
+    const toastId = toast.loading('Locating file...')
+    downloadToastRef.current = toastId
+    try {
+      // 1. Try localUrl first if available
+      if (localUrl && localUrl.startsWith('blob:') && createdBlobUrlsRef.current.has(localUrl)) {
+        try {
+          const res = await fetch(localUrl)
+          if (res.ok) {
+            const link = document.createElement('a')
+            link.href = localUrl
+            link.download = name
+            document.body.appendChild(link)
+            link.click()
+            document.body.removeChild(link)
+            toast.success('Downloaded from local memory!', { id: toastId })
+            return
+          }
+        } catch (e) {
+          console.log('[P2P] Transient blob URL expired or foreign; falling back to cache lookup.')
+        }
+      }
+
+      // 2. Try looking up in the local IndexedDB cache
+      const cached = await getCachedFile(hash)
+      if (cached) {
+        const objectUrl = URL.createObjectURL(cached.blob)
+        const link = document.createElement('a')
+        link.href = objectUrl
+        link.download = name || cached.fileName
+        document.body.appendChild(link)
+        link.click()
+        document.body.removeChild(link)
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 100)
+        toast.success('Downloaded from local secure cache (Zero Egress!)', { id: toastId })
+        return
+      }
+
+      // 3. Fallback: Request P2P transfer from partner
+      if (!isGroup && isPartnerOnline) {
+        pendingDownloadsRef.current.add(hash)
+        toast.loading('Requesting P2P transfer from partner...', { id: toastId })
+        channelRef.current?.send({
+          type: 'broadcast',
+          event: 'p2p-file-signal',
+          payload: { type: 'request-file', data: { hash, name }, sender_id: currentUser.id, target_id: partnerId }
+        })
+      } else {
+        toast.error('File not in cache, and partner is offline. Cannot transfer.', { id: toastId })
+      }
+    } catch (e) {
+      toast.error('Failed to download file', { id: toastId })
+    }
+  }
+
+  const handleDragEnter = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    dragCounterRef.current++
+    if (e.dataTransfer.items && e.dataTransfer.items.length > 0) {
+      setIsDragging(true)
+    }
+  }
+
+  const handleDragLeave = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    dragCounterRef.current--
+    if (dragCounterRef.current === 0) {
+      setIsDragging(false)
+    }
+  }
+
+  const handleDragOver = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+  }
+
+  const handleDrop = (e: React.DragEvent) => {
+    e.preventDefault()
+    e.stopPropagation()
+    setIsDragging(false)
+    dragCounterRef.current = 0
+    
+    const file = e.dataTransfer.files?.[0]
+    if (!file) return
+    
+    setStagedFile(file)
+    if (file.type.startsWith('image/')) {
+      setStagedImage(file)
+      setImagePreviewUrl(URL.createObjectURL(file))
+    } else {
+      setStagedImage(null)
+      setImagePreviewUrl(null)
+    }
+  }
   const scrollContainerRef = useRef<HTMLDivElement>(null)
   
   const router = useRouter()
@@ -298,6 +796,33 @@ export default function Chat({
               }
               setMessages((prev) => {
                 if (prev.some(m => m.id === processedMsg.id)) return prev;
+                
+                // If it is a P2P file message, look for an existing temporary message with the same hash/file_url
+                if (processedMsg.type === 'p2p-file' && processedMsg.file_url) {
+                  const tempIndex = prev.findIndex(m => m.id.startsWith('p2p_') && m.file_url === processedMsg.file_url);
+                  if (tempIndex !== -1) {
+                    // Update the temporary message with database values, keeping localUrl intact if valid
+                    return prev.map((m, idx) => {
+                      if (idx === tempIndex) {
+                        try {
+                          const localMeta = JSON.parse(m.content)
+                          const dbMeta = JSON.parse(processedMsg.content)
+                          return {
+                            ...processedMsg,
+                            content: JSON.stringify({
+                              ...dbMeta,
+                              localUrl: localMeta.localUrl || dbMeta.localUrl
+                            })
+                          }
+                        } catch (e) {
+                          return { ...processedMsg, content: m.content }
+                        }
+                      }
+                      return m;
+                    });
+                  }
+                }
+
                 return [...prev, processedMsg]
               })
             }
@@ -333,17 +858,30 @@ export default function Chat({
             }
           }
         )
-        // Presence for typing indicators
+        // Presence for typing indicators & online status
         .on('presence', { event: 'sync' }, () => {
            const state = channel.presenceState()
            let isOtherTyping = false
+           let partnerOnline = false
            for (const id in state) {
              const userState = state[id][0] as any
-             if (userState.user_id !== currentUser.id && userState.typing) {
-               isOtherTyping = true
+             if (userState.user_id !== currentUser.id) {
+               if (userState.user_id === partnerId) {
+                 partnerOnline = true
+               }
+               if (userState.typing) {
+                 isOtherTyping = true
+               }
              }
            }
            setPartnerTyping(isOtherTyping)
+           setIsPartnerOnline(partnerOnline)
+        })
+        .on('broadcast', { event: 'p2p-file-signal' }, (payload: any) => {
+          const { type, data, sender_id, target_id, fileMetadata } = payload.payload
+          if (sender_id === currentUser.id) return
+          if (target_id && target_id !== currentUser.id) return
+          handleP2pSignal(type, data, sender_id, fileMetadata)
         })
         .subscribe((status: any, err?: any) => {
           if (status === 'SUBSCRIBED') {
@@ -648,20 +1186,26 @@ export default function Chat({
       textareaRef.current.style.height = 'auto'
     }
 
-    if (stagedImage) {
+    if (stagedFile || stagedImage) {
+      const file = stagedFile || stagedImage;
+      if (!isGroup && isPartnerOnline) {
+        startP2pFileTransfer(file!);
+        cancelStagedImage();
+        return;
+      }
+
       setIsUploading(true)
-      const file = stagedImage
-      const fileExt = file.name.split('.').pop()
+      const isImg = file!.type.startsWith('image/')
+      const fileExt = file!.name.split('.').pop()
       const fileName = `${Math.random()}.${fileExt}`
       const filePath = `${currentUser.id}/${fileName}`
 
-      // Create an optimistic image message
       const optimisticMsg: Message = {
         id: Math.random().toString(),
         sender_id: currentUser.id,
-        content: content,
-        type: 'image',
-        file_url: imagePreviewUrl,
+        content: file!.name,
+        type: isImg ? 'image' : 'file',
+        file_url: isImg ? imagePreviewUrl : null,
         created_at: new Date().toISOString(),
         profiles: { email: currentUser.email, display_name: 'You' }
       }
@@ -672,7 +1216,7 @@ export default function Chat({
       try {
         const { error: uploadError } = await supabase.storage
           .from('chat-attachments')
-          .upload(filePath, file)
+          .upload(filePath, file!)
 
         if (uploadError) throw uploadError
 
@@ -683,8 +1227,8 @@ export default function Chat({
         const { data, error } = await supabase.from(tableName).insert({
           [filterCol]: conversationId,
           sender_id: currentUser.id,
-          content: content, // Can act as a caption now
-          type: 'image',
+          content: file!.name,
+          type: isImg ? 'image' : 'file',
           file_url: urlData.publicUrl
         }).select()
         
@@ -693,7 +1237,7 @@ export default function Chat({
         setMessages(prev => prev.map(m => m.id === optimisticMsg.id ? { ...m, id: data[0].id, file_url: urlData.publicUrl } : m))
       } catch (error: any) {
         console.error(error)
-        toast.error('Failed to upload image')
+        toast.error('Failed to upload file')
         setMessages(prev => prev.filter(m => m.id !== optimisticMsg.id))
       } finally {
         setIsUploading(false)
@@ -783,22 +1327,29 @@ export default function Chat({
     }
   }
 
-  // 5. Upload Image (Staging)
+  // 5. Upload File/Image (Staging)
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
     if (!file) return
 
-    setStagedImage(file)
-    setImagePreviewUrl(URL.createObjectURL(file))
+    setStagedFile(file)
+    if (file.type.startsWith('image/')) {
+      setStagedImage(file)
+      setImagePreviewUrl(URL.createObjectURL(file))
+    } else {
+      setStagedImage(null)
+      setImagePreviewUrl(null)
+    }
     
     if (fileInputRef.current) fileInputRef.current.value = ''
   }
 
   const cancelStagedImage = () => {
-    if (imagePreviewUrl && stagedImage) {
+    if (imagePreviewUrl && (stagedImage || stagedFile)) {
       URL.revokeObjectURL(imagePreviewUrl)
     }
     setStagedImage(null)
+    setStagedFile(null)
     setImagePreviewUrl(null)
     setStagedGifUrl(null)
   }
@@ -911,6 +1462,65 @@ export default function Chat({
         </div>
       )
     }
+    if (msg.type === 'file' && msg.file_url) {
+      return (
+        <div className="flex flex-col gap-2 mt-1 border border-gray-700 bg-gray-800/10 rounded-xl p-3 max-w-[280px]">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 bg-gray-850 rounded-lg flex items-center justify-center text-blue-400 border border-gray-700/50">
+              <FileText size={20} />
+            </div>
+            <div className="flex-grow min-w-0">
+              <p className="text-xs font-semibold text-white truncate" title={msg.content}>{msg.content}</p>
+              <p className="text-[10px] text-gray-500 mt-0.5">Cloud Attachment</p>
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-gray-800">
+            <span className="text-[9px] text-gray-500 font-mono">Standard Storage</span>
+            <a
+              href={msg.file_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="bg-blue-600 hover:bg-blue-500 text-white font-medium text-[10px] px-2.5 py-1 rounded transition-colors flex items-center gap-1 cursor-pointer"
+            >
+              <Download size={10} /> Download
+            </a>
+          </div>
+        </div>
+      )
+    }
+    if (msg.type === 'p2p-file') {
+      let meta: any = null
+      try {
+        meta = JSON.parse(msg.content)
+      } catch (e) {
+        meta = { name: 'P2P File', size: 0, hash: '' }
+      }
+
+      return (
+        <div className="flex flex-col gap-2 mt-1 border border-violet-500/20 bg-violet-500/5 rounded-xl p-3 max-w-[280px]">
+          <div className="flex items-center gap-3">
+            <div className="h-10 w-10 bg-violet-600/10 rounded-lg flex items-center justify-center text-violet-400 border border-violet-500/20">
+              <FileText size={20} />
+            </div>
+            <div className="flex-grow min-w-0">
+              <p className="text-xs font-semibold text-white truncate" title={meta.name}>{meta.name}</p>
+              <p className="text-[10px] text-gray-400 mt-0.5 font-mono">{formatSize(meta.size)}</p>
+            </div>
+          </div>
+          <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-violet-500/10">
+            <span className="flex items-center gap-1 text-[9px] text-violet-400 font-semibold font-mono">
+              <Zap size={10} className="animate-pulse" /> P2P Link
+            </span>
+            <button
+              onClick={() => handleP2pDownload(meta.hash, meta.name, meta.localUrl)}
+              className="bg-violet-600 hover:bg-violet-500 text-white font-medium text-[10px] px-2.5 py-1 rounded transition-colors flex items-center gap-1 cursor-pointer"
+            >
+              <Download size={10} /> Download
+            </button>
+          </div>
+        </div>
+      )
+    }
     if (msg.type === 'audio' && msg.file_url) {
       return (
         <div className="mt-1 flex items-center gap-2">
@@ -973,7 +1583,36 @@ export default function Chat({
   }
 
   return (
-    <div className={`flex w-full h-[100dvh] md:h-[90vh] ${isCallActive ? 'flex-col md:flex-row gap-0 md:gap-4' : 'flex-col'}`}>
+    <div 
+      onDragEnter={handleDragEnter}
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+      className={`flex w-full h-[100dvh] md:h-[90vh] ${isCallActive ? 'flex-col md:flex-row gap-0 md:gap-4' : 'flex-col'} relative`}
+    >
+      {/* Drag & Drop Visual Overlay */}
+      {isDragging && (
+        <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-xl flex items-center justify-center p-6 z-50 pointer-events-none transition-all duration-500 ease-out animate-fade-in">
+          <div className="bg-slate-900/80 border border-violet-500/25 backdrop-blur-2xl p-10 rounded-3xl shadow-[0_0_80px_-10px_rgba(139,92,246,0.3)] flex flex-col items-center justify-center text-center max-w-sm transform scale-100 transition-transform duration-500 ease-out animate-scale-up border-dashed border-2">
+            <div className="h-16 w-16 bg-violet-600/10 rounded-2xl flex items-center justify-center text-violet-400 border border-violet-500/30 mb-4 shadow-[0_0_20px_0_rgba(139,92,246,0.2)] animate-pulse">
+              <UploadCloud size={32} className="animate-bounce" />
+            </div>
+            <h3 className="text-white font-bold text-xl tracking-tight">Drop your file here</h3>
+            <p className="text-gray-400 text-xs mt-2 px-4">
+              Share files securely directly from your local browser vault.
+            </p>
+            {!isGroup && isPartnerOnline ? (
+              <div className="mt-5 px-3 py-1.5 bg-violet-500/10 border border-violet-500/20 rounded-full flex items-center gap-1.5 text-violet-400 text-[10px] font-bold uppercase tracking-wider shadow-[0_0_15px_rgba(139,92,246,0.1)]">
+                <Zap size={12} className="animate-pulse" /> P2P Link Active (Zero Cost)
+              </div>
+            ) : (
+              <div className="mt-5 px-3 py-1.5 bg-blue-500/10 border border-blue-500/20 rounded-full flex items-center gap-1.5 text-blue-400 text-[10px] font-bold uppercase tracking-wider shadow-[0_0_15px_rgba(59,130,246,0.1)]">
+                <FileIcon size={12} /> Standard Storage Upload
+              </div>
+            )}
+          </div>
+        </div>
+      )}
       {/* Video Section (conditionally takes width on desktop if active) */}
       <div className={`${isCallActive ? 'w-full h-[35vh] md:h-full md:w-1/2 lg:w-7/12 shrink-0 z-50 sticky top-0 md:static bg-black' : 'w-full shrink-0 relative'}`}>
         <VideoCallSwitch 
@@ -1258,6 +1897,22 @@ export default function Chat({
 
       {/* Input Area */}
       <div className="bg-[#161b22] p-4 border-t border-gray-800 relative">
+        {/* P2P Transfer Progress Bar */}
+        {p2pProgress !== null && (
+          <div className="mb-3 bg-[#0d1117] border border-gray-700 rounded-xl p-3 flex flex-col gap-2 shadow-inner">
+            <div className="flex items-center justify-between text-xs font-mono font-medium">
+              <span className="text-gray-400 flex items-center gap-1.5">
+                <Zap size={14} className="text-violet-400 animate-pulse" />
+                {p2pStatus}
+              </span>
+              <span className="text-white font-bold">{p2pProgress}%</span>
+            </div>
+            <div className="h-1.5 w-full bg-gray-800 rounded-full overflow-hidden">
+              <div className="h-full bg-violet-500 transition-all duration-300" style={{ width: `${p2pProgress}%` }} />
+            </div>
+          </div>
+        )}
+
         {showNewMessagesBtn && (
           <button 
             onClick={() => {
@@ -1269,30 +1924,47 @@ export default function Chat({
             <ArrowDown size={14} /> New Messages
           </button>
         )}
-        {/* Staged Image/GIF Preview */}
-        {(stagedImage || stagedGifUrl) && imagePreviewUrl && (
-          <div className="relative inline-block mb-3 p-2 bg-[#0d1117] rounded-xl border border-gray-700">
+        {/* Staged File/Image/GIF Preview */}
+        {(stagedFile || stagedImage || stagedGifUrl) && (
+          <div className="relative inline-block mb-3 p-3 bg-[#0d1117] rounded-xl border border-gray-700 max-w-[220px]">
             <button 
               onClick={cancelStagedImage}
               className="absolute -top-3 -right-3 bg-red-500 text-white rounded-full p-1.5 shadow-md hover:bg-red-600 transition-colors z-10"
-              title="Discard Image"
+              title="Discard Attachment"
             >
               <Trash2 size={14} />
             </button>
-            <img 
-              src={imagePreviewUrl} 
-              alt="Staged Preview" 
-              className="h-20 w-auto rounded-lg object-cover" 
-            />
-            {stagedImage && (
-              <p className="text-xs text-gray-500 mt-2 truncate w-full max-w-[150px]">
+            {imagePreviewUrl ? (
+              <img 
+                src={imagePreviewUrl} 
+                alt="Staged Preview" 
+                className="h-20 w-auto rounded-lg object-cover" 
+              />
+            ) : (
+              <div className="h-16 w-16 bg-[#161b22] border border-gray-850 rounded-lg flex items-center justify-center text-blue-400 border border-gray-700/50">
+                <FileText size={32} />
+              </div>
+            )}
+            {stagedFile && (
+              <p className="text-xs text-gray-300 mt-2 truncate font-medium max-w-[180px]">
+                {stagedFile.name}
+              </p>
+            )}
+            {stagedImage && !stagedFile && (
+              <p className="text-xs text-gray-300 mt-2 truncate font-medium max-w-[180px]">
                 {stagedImage.name}
               </p>
             )}
             {stagedGifUrl && (
-              <p className="text-xs text-gray-500 mt-2 truncate w-full max-w-[150px]">
+              <p className="text-xs text-gray-500 mt-2 truncate">
                 GIPHY GIF
               </p>
+            )}
+            {!isGroup && isPartnerOnline && (stagedFile || stagedImage) && (
+              <div className="flex items-center gap-1.5 mt-2 text-violet-400 font-semibold text-[10px] bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded-lg w-max" title="Direct Peer-to-Peer Transfer (Zero Cost)">
+                <Zap size={12} className="animate-pulse" />
+                <span>P2P Transfer Active</span>
+              </div>
             )}
           </div>
         )}
@@ -1397,10 +2069,10 @@ export default function Chat({
               GIF
             </button>
 
-            {/* Image Upload Button */}
+            {/* Image/File Upload Button */}
             <input 
               type="file" 
-              accept="image/*" 
+              accept="image/*,video/*,application/pdf,application/zip,application/x-zip-compressed,text/plain" 
               className="hidden" 
               ref={fileInputRef} 
               onChange={handleImageUpload} 
@@ -1408,14 +2080,14 @@ export default function Chat({
             <button 
               type="button" 
               className="p-1 sm:p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50" 
-              title="Send Image"
+              title="Attach File"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading || (isE2ee && !roomKey)}
             >
               {isUploading ? <Loader2 size={18} className="animate-spin text-blue-500" /> : (
                 <>
-                  <ImageIcon size={18} className="hidden sm:block" />
-                  <ImageIcon size={16} className="sm:hidden" />
+                  <FileText size={18} className="hidden sm:block" />
+                  <FileText size={16} className="sm:hidden" />
                 </>
               )}
             </button>
@@ -1445,7 +2117,7 @@ export default function Chat({
           
           <button
             type="submit"
-            disabled={(!newMessage.trim() && !stagedImage && !stagedGifUrl) || isUploading || (isE2ee && !roomKey)}
+            disabled={(!newMessage.trim() && !stagedImage && !stagedFile && !stagedGifUrl) || isUploading || (isE2ee && !roomKey)}
             className="bg-blue-600 hover:bg-blue-500 text-white p-2.5 sm:p-4 sm:h-[56px] rounded-full sm:rounded-[20px] hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 flex items-center justify-center shadow-lg"
           >
             {isUploading ? <Loader2 size={18} className="animate-spin sm:w-[20px] sm:h-[20px]" /> : (

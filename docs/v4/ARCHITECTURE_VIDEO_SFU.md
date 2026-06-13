@@ -14,17 +14,17 @@ A Selective Forwarding Unit (SFU) acts as a central router.
 - **Benefit:** Exponential reduction in client bandwidth and CPU usage. Allows for 50+ users per room.
 
 ## 3. Technology Stack Choice
-Instead of building an SFU from scratch (highly complex), we will integrate a modern abstraction layer.
+Instead of building an SFU from scratch (highly complex), I integrated a modern abstraction layer.
 
-### Recommended Provider: LiveKit
+### Chosen Provider: LiveKit
 - Open source, heavily backed, very strong React ecosystem (`@livekit/components-react`).
 - Supports **Simulcast**: Automatically scales down video quality for users with bad internet without affecting users with fast internet.
 - Deployment: Self-hosted (Docker) or Cloud Managed.
 
-## 4. Implementation Plan
-1. **Remove Old Logic:** Rip out the manual `RTCPeerConnection` and Signaling Channel logic from `VideoCall.tsx`.
-2. **Backend Token Generation:** Create `/api/livekit/get-token` in Next.js.
-3. **React Integration:** Wrap the Video UI in LiveKit's `<LiveKitRoom>` context.
+## 4. Implementation Details
+1. **Removed Old Logic:** I stripped the manual `RTCPeerConnection` and Signaling Channel logic from `VideoCall.tsx`.
+2. **Backend Token Generation:** I created `/api/livekit/get-token` in Next.js to securely issue room tokens.
+3. **React Integration:** I wrapped the Video UI in LiveKit's `<LiveKitRoom>` context.
 
 ```tsx
 // Example V4 Hardened Architecture

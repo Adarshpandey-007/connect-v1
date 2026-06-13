@@ -13,11 +13,20 @@ interface VideoCallProps {
   onCallStateChange?: (isInCall: boolean) => void
 }
 
-const configuration = {
-  iceServers: [
-    { urls: 'stun:stun.l.google.com:19302' },
-    { urls: 'stun:stun1.l.google.com:19302' }
-  ]
+const getIceConfiguration = () => {
+  try {
+    if (process.env.NEXT_PUBLIC_ICE_SERVERS) {
+      return { iceServers: JSON.parse(process.env.NEXT_PUBLIC_ICE_SERVERS) }
+    }
+  } catch (e) {
+    console.warn("Failed to parse NEXT_PUBLIC_ICE_SERVERS", e)
+  }
+  return {
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' }
+    ]
+  }
 }
 
 type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'error'
@@ -141,7 +150,7 @@ export default function VideoCall({ currentUser, partnerName, conversationId, is
     }
 
     console.log(`Creating new RTCPeerConnection for ${targetId}`)
-    const pc = new RTCPeerConnection(configuration)
+    const pc = new RTCPeerConnection(getIceConfiguration())
     peerConnections.current.set(targetId, pc)
 
     if (localStreamRef.current) {

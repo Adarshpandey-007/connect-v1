@@ -1,6 +1,6 @@
 # Phase 12 — Bring Your Own Storage (BYOS)
 
-> **Status:** Completed ✅ · **Complexity:** 🔴 High · **Owner:** Database & Auth Admin + Lead Architect  
+> **Status:** Completed [SUCCESS] · **Complexity:** High · **Owner:** Database & Auth Admin + Lead Architect  
 > **Last Updated:** 2026-05-31 · **Target:** Connect V4
 
 ---
@@ -149,7 +149,7 @@ sequenceDiagram
 
     C->>API: POST { fileName, fileType, fileSize, vaultId }
     API->>Auth: Verify session (getUser())
-    Auth-->>API: ✅ User { id, email }
+    Auth-->>API: User Verified { id, email }
 
     API->>DB: SELECT * FROM storage_providers WHERE user_id = $1 AND is_active = true
     alt Has active BYOS provider
@@ -1102,7 +1102,7 @@ The settings UI must display provider-specific CORS configuration instructions. 
 | # | Task | Acceptance Criteria |
 |---|---|---|
 | 5.1 | Provider configuration form in `/settings` | Fields: Provider Type (dropdown), Bucket Name, Region, Endpoint URL, Access Key ID, Secret Access Key |
-| 5.2 | "Test Connection" button | Calls `/api/vault/test-connection`; shows ✅ or ❌ with error message |
+| 5.2 | "Test Connection" button | Calls `/api/vault/test-connection`; shows success or error badge with error message |
 | 5.3 | CORS instructions panel | Expandable panel with provider-specific CORS JSON/XML (copyable) |
 | 5.4 | Active provider indicator | Shows which provider is active with a green badge |
 | 5.5 | Delete/Deactivate provider | Confirmation modal; warns about existing files |
