@@ -69,7 +69,7 @@ export default function TourOverview() {
       {/* Future Engineering Roadmap */}
       <div className="rounded-xl border border-purple-500/20 bg-purple-500/5 p-5 mt-6">
         <h3 className="text-base font-semibold text-purple-300 mb-2 flex items-center">
-          <Key size={18} className="mr-2 text-purple-400" /> Connect V4 & V5 Future Roadmap
+          <Key size={18} className="mr-2 text-purple-400" /> Connect V4 Completed Features & V5 Roadmap
         </h3>
         <p className="text-xs text-gray-300 leading-relaxed mb-4">
           We are actively building the next evolutionary steps of the Connect platform to push the boundaries of decentralized performance, client-side cryptographic security, and offline data autonomy.
@@ -78,19 +78,19 @@ export default function TourOverview() {
         <div className="space-y-3">
           {/* Phase 14 */}
           <div className="flex items-start space-x-2 text-xs">
-            <span className="mt-1 px-1.5 py-0.5 rounded bg-purple-500/20 text-purple-300 font-mono text-[9px] shrink-0 font-bold border border-purple-500/10">PHASE 14</span>
+            <span className="mt-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-[9px] shrink-0 font-bold border border-emerald-500/10">PHASE 14</span>
             <div>
-              <span className="font-semibold text-white">Security Hardening & Zero-Knowledge E2EE (Active)</span>
-              <p className="text-gray-400 mt-0.5">Implementing End-to-End Encrypted (E2EE) chats using the browser Web Crypto API (AES-GCM-256 / PBKDF2 passphrases) so even database admins see only random ciphers. Adding edge-runtime Redis rate limiters for abuse prevention.</p>
+              <span className="font-semibold text-white">Security Hardening & Zero-Knowledge E2EE (Completed)</span>
+              <p className="text-gray-400 mt-0.5">Implemented End-to-End Encrypted (E2EE) chats using the browser Web Crypto API (AES-GCM-256 / PBKDF2 passphrases) so even database admins see only random ciphers. Added edge-runtime Redis rate limiters for abuse prevention.</p>
             </div>
           </div>
 
           {/* Phase 15 */}
           <div className="flex items-start space-x-2 text-xs">
-            <span className="mt-1 px-1.5 py-0.5 rounded bg-blue-500/20 text-blue-300 font-mono text-[9px] shrink-0 font-bold border border-blue-500/10">PHASE 15</span>
+            <span className="mt-1 px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono text-[9px] shrink-0 font-bold border border-emerald-500/10">PHASE 15</span>
             <div>
-              <span className="font-semibold text-white">Hybrid P2P Channels & Local IndexedDB Cache</span>
-              <p className="text-gray-400 mt-0.5">Integrating WebRTC Data Channels to share massive files directly between online peers at zero server cost, alongside a secure IndexedDB cache to serve raw assets instantly offline without cloud egress.</p>
+              <span className="font-semibold text-white">Hybrid P2P Channels & Local IndexedDB Cache (Completed)</span>
+              <p className="text-gray-400 mt-0.5">Integrated WebRTC Data Channels to share massive files directly between online peers at zero server cost, alongside a secure IndexedDB cache to serve raw assets instantly offline without cloud egress.</p>
             </div>
           </div>
 

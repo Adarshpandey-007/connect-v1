@@ -473,10 +473,10 @@ export default function TourDocs() {
                   <div className="rounded-lg border border-gray-800 bg-[#161b22]/40 p-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-white">Phase 14: Security Hardening</span>
-                      <span className="text-[9px] font-mono bg-purple-500/10 text-purple-400 border border-purple-500/20 px-2 py-0.5 rounded-full font-bold">IN PROGRESS</span>
+                      <span className="text-[9px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold">100% DONE</span>
                     </div>
                     <div className="h-1.5 w-full bg-gray-800 rounded-full mt-2 overflow-hidden">
-                      <div className="h-full bg-purple-500 w-[30%]" />
+                      <div className="h-full bg-emerald-500 w-full" />
                     </div>
                     <p className="text-[10px] text-gray-400 mt-2 leading-relaxed">Upstash sliding-window rate limiters, browser Web Crypto API E2EE chat client keys, and PostgreSQL vault access audit logging.</p>
                   </div>
@@ -485,10 +485,10 @@ export default function TourDocs() {
                   <div className="rounded-lg border border-gray-800 bg-[#161b22]/40 p-3">
                     <div className="flex items-center justify-between">
                       <span className="text-xs font-bold text-white">Phase 15: Hybrid P2P & Caching</span>
-                      <span className="text-[9px] font-mono bg-blue-500/10 text-blue-400 border border-blue-500/20 px-2 py-0.5 rounded-full font-bold">UPCOMING</span>
+                      <span className="text-[9px] font-mono bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 px-2 py-0.5 rounded-full font-bold">100% DONE</span>
                     </div>
                     <div className="h-1.5 w-full bg-gray-800 rounded-full mt-2 overflow-hidden">
-                      <div className="h-full bg-blue-500 w-0" />
+                      <div className="h-full bg-emerald-500 w-full" />
                     </div>
                     <p className="text-[10px] text-gray-400 mt-2 leading-relaxed">WebRTC Data Channel direct transfers between online users, and IndexedDB local service caching for uncompressed raw photo assets.</p>
                   </div>
