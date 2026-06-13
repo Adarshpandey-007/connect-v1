@@ -280,8 +280,7 @@ These are not planned yet but the architecture is designed to support them:
 ├── public/
 │   ├── manifest.json              # PWA manifest
 │   └── sw.js                      # Service worker
-├── .env.local                     # Supabase secrets
-├── supabase_setup.sql             # V1 schema
-├── supabase_v2_migration.sql      # V2 migration
+├── supabase/                      # Database migrations
+│   └── migrations/                # Sequential SQL migration files
 └── package.json                   # Dependencies
 ```

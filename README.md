@@ -65,11 +65,8 @@ Security is a core architectural layer in this application:
 │   ├── components/            # UI components (dashboard, chat interface, settings)
 │   ├── lib/                   # Database clients & helper utilities
 │   └── styles/                # Global Tailwind CSS configurations
-├── supabase_setup.sql         # Base database tables and configurations
-├── supabase_v2_migration.sql  # Database migrations for V2 features
-├── supabase_v3_migration.sql  # Database migrations for V3 (Groups & Vaults)
-├── supabase_v4_migration.sql  # Database migrations for V4 (BYOS Storage)
-├── supabase_v5_phase15_migration.sql # Phase 15 Database migrations for P2P messaging support
+├── supabase/                  # Database migration files and SQL configurations
+│   └── migrations/            # Ordered SQL setup and migration files
 └── package.json
 ```
 
@@ -108,11 +105,15 @@ NEXT_PUBLIC_ICE_SERVERS=[{"urls":"stun:stun.l.google.com:19302"}]
 
 ### 3. Database Setup (Supabase)
 Run the SQL migration scripts in your Supabase SQL Editor in the following order to construct the tables, indexes, storage buckets, and RLS policies:
-1.  Run [supabase_setup.sql](file:///c:/Users/HP/Desktop/connect/supabase_setup.sql) (Initial profiles and structure).
-2.  Run [supabase_v2_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase_v2_migration.sql) (PWA, invitations, and dynamic presence updates).
-3.  Run [supabase_v3_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase_v3_migration.sql) (Group channels, vaults, and permissions tables).
-4.  Run [supabase_v4_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase_v4_migration.sql) (BYOS Storage and Storage Intelligence).
-5.  Run [supabase_v5_phase15_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase_v5_phase15_migration.sql) (Phase 15 P2P messages table constraint upgrade).
+1.  Run [01_supabase_setup.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/01_supabase_setup.sql) (Initial profiles and structure).
+2.  Run [02_supabase_v2_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/02_supabase_v2_migration.sql) (PWA, invitations, and dynamic presence updates).
+3.  Run [03_supabase_v2_phase5.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/03_supabase_v2_phase5.sql) (Phase 5 settings and account management updates).
+4.  Run [04_supabase_v3_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/04_supabase_v3_migration.sql) (Group channels, vaults, and permissions tables).
+5.  Run [05_supabase_v4_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/05_supabase_v4_migration.sql) (BYOS Storage and Storage Intelligence).
+6.  Run [06_supabase_v4_phase13_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/06_supabase_v4_phase13_migration.sql) (Phase 13 video infrastructure group support).
+7.  Run [07_supabase_v4_security_hardening_patch.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/07_supabase_v4_security_hardening_patch.sql) (Phase 14 database schema security policies).
+8.  Run [08_supabase_v4_views_security_patch.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/08_supabase_v4_views_security_patch.sql) (Phase 14 view security invoker attributes).
+9.  Run [09_supabase_v5_phase15_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/09_supabase_v5_phase15_migration.sql) (Phase 15 P2P messages table constraint upgrade).
 
 ### 4. Running Locally
 Start the local Next.js development server:
