@@ -1176,7 +1176,7 @@ export default function Chat({
   // 4. Send a text or image message
   const sendMessage = async (e: React.FormEvent) => {
     e.preventDefault()
-    if (!newMessage.trim() && !stagedImage && !stagedGifUrl) return
+    if (!newMessage.trim() && !stagedImage && !stagedFile && !stagedGifUrl) return
 
     const content = newMessage
     setNewMessage('') // Optimistically clear input UI
@@ -2220,6 +2220,61 @@ function P2PFileRenderer({
     return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
   }
 
+  const getFileTypeName = (filename: string, mimeType?: string) => {
+    if (mimeType) {
+      if (mimeType === 'application/pdf') return 'PDF Document'
+      if (mimeType.startsWith('image/')) {
+        const subtype = mimeType.split('/')[1].toUpperCase()
+        return `${subtype} Image`
+      }
+      if (mimeType.startsWith('audio/')) return 'Audio Recording'
+      if (mimeType.startsWith('video/')) return 'Video File'
+      if (mimeType === 'text/plain') return 'Text Document'
+      if (mimeType === 'application/zip' || mimeType === 'application/x-zip-compressed') return 'ZIP Archive'
+    }
+
+    const ext = filename.split('.').pop()?.toLowerCase()
+    if (!ext) return 'File'
+    
+    const extMap: Record<string, string> = {
+      pdf: 'PDF Document',
+      jpg: 'JPEG Image',
+      jpeg: 'JPEG Image',
+      png: 'PNG Image',
+      gif: 'GIF Image',
+      webp: 'WEBP Image',
+      svg: 'SVG Vector',
+      mp3: 'Audio File',
+      wav: 'Audio File',
+      m4a: 'Audio File',
+      mp4: 'Video File',
+      mov: 'Video File',
+      avi: 'Video File',
+      zip: 'ZIP Archive',
+      rar: 'RAR Archive',
+      txt: 'Text Document',
+      doc: 'Word Document',
+      docx: 'Word Document',
+      xls: 'Excel Spreadsheet',
+      xlsx: 'Excel Spreadsheet',
+      ppt: 'PowerPoint Presentation',
+      pptx: 'PowerPoint Presentation',
+      js: 'JavaScript Source',
+      ts: 'TypeScript Source',
+      tsx: 'TypeScript React Source',
+      jsx: 'JavaScript React Source',
+      html: 'HTML Document',
+      css: 'CSS Stylesheet',
+      json: 'JSON Data',
+      cpp: 'C++ Source',
+      c: 'C Source',
+      py: 'Python Script',
+      md: 'Markdown Document'
+    }
+
+    return extMap[ext] || `${ext.toUpperCase()} File`
+  }
+
   const handlePreviewClick = (e: React.MouseEvent) => {
     e.preventDefault()
     if (resolvedUrl) {
@@ -2248,8 +2303,8 @@ function P2PFileRenderer({
             <div className="flex-grow truncate pr-2" title={meta.name}>{meta.name}</div>
             <div className="shrink-0 text-gray-400 font-semibold">{formatSize(meta.size)}</div>
           </div>
-          <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-bold text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-            <Zap size={8} className="animate-pulse" /> P2P
+          <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-mono font-bold text-slate-300 border border-slate-700/50">
+            {meta.name.split('.').pop()?.toUpperCase() || 'IMAGE'}
           </div>
         </div>
       )
@@ -2271,8 +2326,8 @@ function P2PFileRenderer({
               <Download size={10} /> Download
             </button>
           </div>
-          <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-bold text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
-            <Zap size={8} className="animate-pulse" /> P2P
+          <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-mono font-bold text-slate-300 border border-slate-700/50">
+            {meta.name.split('.').pop()?.toUpperCase() || 'IMAGE'}
           </div>
         </div>
       )
@@ -2296,8 +2351,8 @@ function P2PFileRenderer({
         </div>
       </div>
       <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-700/40">
-        <span className="flex items-center gap-1 text-[9px] text-emerald-400 font-bold font-mono">
-          <Zap size={10} className="animate-pulse" /> P2P Link
+        <span className="text-[9px] text-slate-400 font-semibold font-mono uppercase tracking-wide">
+          {getFileTypeName(meta.name, meta.type)}
         </span>
         <button
           onClick={() => handleP2pDownload(meta.hash, meta.name, resolvedUrl || undefined)}
