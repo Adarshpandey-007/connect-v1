@@ -66,7 +66,7 @@ Security is a core architectural layer in this application:
 │   ├── lib/                   # Database clients & helper utilities
 │   └── styles/                # Global Tailwind CSS configurations
 ├── supabase/                  # Database migration files and SQL configurations
-│   └── migrations/            # Ordered SQL setup and migration files
+│   └── migrations/            # Ordered SQL setup, migrations, and [DATABASE_SCHEMA.md](file:///c:/Users/HP/Desktop/connect/supabase/migrations/DATABASE_SCHEMA.md) guide
 └── package.json
 ```
 
@@ -104,7 +104,7 @@ NEXT_PUBLIC_ICE_SERVERS=[{"urls":"stun:stun.l.google.com:19302"}]
 > `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`
 
 ### 3. Database Setup (Supabase)
-Run the SQL migration scripts in your Supabase SQL Editor in the following order to construct the tables, indexes, storage buckets, and RLS policies:
+Run the SQL migration scripts in your Supabase SQL Editor in the following order to construct the tables, indexes, storage buckets, and RLS policies (refer to the [DATABASE_SCHEMA.md](file:///c:/Users/HP/Desktop/connect/supabase/migrations/DATABASE_SCHEMA.md) guide for detailed context on each script):
 1.  Run [01_supabase_setup.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/01_supabase_setup.sql) (Initial profiles and structure).
 2.  Run [02_supabase_v2_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/02_supabase_v2_migration.sql) (PWA, invitations, and dynamic presence updates).
 3.  Run [03_supabase_v2_phase5.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/03_supabase_v2_phase5.sql) (Phase 5 settings and account management updates).
