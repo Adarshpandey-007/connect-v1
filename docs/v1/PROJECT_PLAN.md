@@ -9,16 +9,16 @@ A secure, distraction-free, real-time communication platform built exclusively f
 ## Phase 1: Foundation & Setup
 **Goal:** Initialize the framework and connect the frontend to the backend.
 
-- [ ] **Task 1.1: Next.js Initialization**
+- [x] **Task 1.1: Next.js Initialization**
   - Sub-task: Run `create-next-app` with TypeScript, Tailwind, and App Router.
   - Sub-task: Clean up default boilerplate (remove default Next.js styling).
-- [ ] **Task 1.2: Dependencies**
+- [x] **Task 1.2: Dependencies**
   - Sub-task: Install Supabase JS client (`@supabase/supabase-js`, `@supabase/ssr`).
   - Sub-task: Install UI libraries (e.g., `lucide-react` for icons, `react-hot-toast` for notifications).
-- [ ] **Task 1.3: Environment Setup**
+- [x] **Task 1.3: Environment Setup**
   - Sub-task: Create `.env.local` file.
   - Sub-task: Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY`.
-- [ ] **Task 1.4: Supabase Utility Creation**
+- [x] **Task 1.4: Supabase Utility Creation**
   - Sub-task: Build server-side and client-side Supabase client utilities in `src/lib/supabase/`.
 
 ---
@@ -26,15 +26,15 @@ A secure, distraction-free, real-time communication platform built exclusively f
 ## Phase 2: Database Schema & Security
 **Goal:** Structure the database and lock it down so only your two emails have access.
 
-- [ ] **Task 2.1: Authentication Setup**
+- [x] **Task 2.1: Authentication Setup**
   - Sub-task: Pre-register the two specific email addresses in the Supabase Auth dashboard.
   - Sub-task: Disable open public sign-ups for security.
-- [ ] **Task 2.2: Database Tables**
+- [x] **Task 2.2: Database Tables**
   - Sub-task: Create `profiles` table to store display names and avatars.
   - Sub-task: Create `messages` table (`id`, `sender_id`, `content`, `type` [text/image/audio], `file_url`, `created_at`).
-- [ ] **Task 2.3: Storage Buckets**
+- [x] **Task 2.3: Storage Buckets**
   - Sub-task: Create `chat-attachments` bucket in Supabase Storage.
-- [ ] **Task 2.4: Row Level Security (RLS)**
+- [x] **Task 2.4: Row Level Security (RLS)**
   - Sub-task: Add RLS policies stating: *Only users with Email A or Email B can read/insert data*.
 
 ---
@@ -42,10 +42,10 @@ A secure, distraction-free, real-time communication platform built exclusively f
 ## Phase 3: Authentication UI & Routing
 **Goal:** Build the login screen and protect the application so unauthenticated users cannot see anything.
 
-- [ ] **Task 3.1: Login Page**
+- [x] **Task 3.1: Login Page**
   - Sub-task: Build a minimal, distraction-free login UI (`src/app/login/page.tsx`).
   - Sub-task: Connect login form to Supabase Auth login function.
-- [ ] **Task 3.2: Route Protection (Middleware)**
+- [x] **Task 3.2: Route Protection (Middleware)**
   - Sub-task: Create `src/middleware.ts`.
   - Sub-task: Write logic to check user session. If no session exists, redirect to `/login`. If session exists, allow access to `/`.
 
