@@ -1,4 +1,4 @@
-# Connect V4.13.0 Engineering Squad
+# Connect V4.15.0 Engineering Squad
 
 ## 1. Lead Architect
 - **Model**: Gemini 3.1 Pro (High)
@@ -39,6 +39,6 @@
 ## 7. Release Manager & DevOps
 - **Model**: GPT-4o (High)
 - **Role**: Deployment & Version Control Specialist.
-- **Focus**: Semantic versioning (`4.13.x`), changelog generation, deployment checklists, and Git repository organization.
+- **Focus**: Semantic versioning (`4.15.x`), changelog generation, deployment checklists, and Git repository organization.
 - **Constraint**: Never allow a release commit without verifying `npm run build` output and validating that all documentation references map to correct file paths.
 

@@ -28,7 +28,7 @@ export default function TourDocs() {
   // PWA Cache Interceptor Simulator states
   const [isOnline, setIsOnline] = useState<boolean>(true)
   const [pwaLogs, setPwaLogs] = useState<string[]>([
-    '⚙️ [SW] Service Worker installed & active (v4.13.0)',
+    '⚙️ [SW] Service Worker installed & active (v4.15.0)',
     '⚙️ [SW] Pre-cached static shell assets: /login, globals.css, manifest.json',
     '🔌 [NETWORK] Initialized in ONLINE mode. Ready to intercept fetches...'
   ])
@@ -204,7 +204,7 @@ export default function TourDocs() {
         setPwaLogs((prev) => [
           ...prev,
           `📦 [CACHE HIT] Cache Storage matched key: "${assetName}"`,
-          `🟢 [SW INTERCEPT] Served cached asset from V4.13.0 cache storage instantaneously (1.2ms).`
+          `🟢 [SW INTERCEPT] Served cached asset from V4.15.0 cache storage instantaneously (1.2ms).`
         ])
       } else {
         setPwaLogs((prev) => [

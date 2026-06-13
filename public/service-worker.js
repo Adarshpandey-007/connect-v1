@@ -1,6 +1,6 @@
 // Connect V4 Service Worker — Phase 13
 // Version must be bumped on every deployment to bust the old cache.
-const APP_VERSION = '4.13.0';
+const APP_VERSION = '4.15.0';
 const CACHE_NAME = `connect-v4-cache-${APP_VERSION}`;
 const URLS_TO_CACHE = [
   '/',
