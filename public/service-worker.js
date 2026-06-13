@@ -165,7 +165,9 @@ function saveToIndexedDB(fileId, buffer, contentType) {
           console.error('[SW] Encryption failed:', err);
         }
       };
-    };
+    } catch (err) {
+      console.error('[SW] DB transaction failed:', err);
+    }
   };
 }
 
