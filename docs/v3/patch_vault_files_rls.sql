@@ -1,46 +1,48 @@
--- Fix vault_files policies to allow shared users to see and upload files
+-- Patch: Vault Files RLS Policy Fixes
+-- Description: Establishes a helper function to validate granular user access levels (viewer, contributor, admin)
+--              and updates SELECT, INSERT, and DELETE RLS policies on vault_files.
 
--- Helper to check if a user has a specific access level
-CREATE OR REPLACE FUNCTION has_vault_access_level(check_vault_id UUID, allowed_levels TEXT[])
+-- Helper: Verify if a user possesses one of the specified access levels for a vault
+CREATE OR REPLACE FUNCTION public.has_vault_access_level(check_vault_id UUID, allowed_levels TEXT[])
 RETURNS BOOLEAN
 LANGUAGE sql SECURITY DEFINER STABLE
 AS $$
   SELECT EXISTS (
-    SELECT 1 FROM vault_permissions 
+    SELECT 1 FROM public.vault_permissions 
     WHERE vault_id = check_vault_id 
     AND user_id = auth.uid()
     AND access_level = ANY(allowed_levels)
   );
 $$;
 
--- UPDATE SELECT POLICY
-DROP POLICY IF EXISTS "vault_files_select" ON vault_files;
-CREATE POLICY "vault_files_select" ON vault_files FOR SELECT
+-- SELECT policy: Vault owner, group member, or shared vault permission holder
+DROP POLICY IF EXISTS "vault_files_select" ON public.vault_files;
+CREATE POLICY "vault_files_select" ON public.vault_files FOR SELECT TO authenticated
 USING (
-  get_vault_owner(vault_id) = auth.uid()
-  OR is_group_member(get_vault_group(vault_id))
-  OR has_vault_permission(vault_id)
+  public.get_vault_owner(vault_id) = auth.uid()
+  OR public.is_group_member(public.get_vault_group(vault_id))
+  OR public.has_vault_permission(vault_id)
 );
 
--- UPDATE INSERT POLICY
-DROP POLICY IF EXISTS "vault_files_insert" ON vault_files;
-CREATE POLICY "vault_files_insert" ON vault_files FOR INSERT
+-- INSERT policy: Uploaders can add files if owner, group member, or contributor/admin
+DROP POLICY IF EXISTS "vault_files_insert" ON public.vault_files;
+CREATE POLICY "vault_files_insert" ON public.vault_files FOR INSERT TO authenticated
 WITH CHECK (
   uploaded_by = auth.uid()
   AND (
-    get_vault_owner(vault_id) = auth.uid()
-    OR is_group_member(get_vault_group(vault_id))
-    OR has_vault_access_level(vault_id, ARRAY['contributor', 'admin'])
+    public.get_vault_owner(vault_id) = auth.uid()
+    OR public.is_group_member(public.get_vault_group(vault_id))
+    OR public.has_vault_access_level(vault_id, ARRAY['contributor', 'admin'])
   )
 );
 
--- UPDATE DELETE POLICY
-DROP POLICY IF EXISTS "vault_files_delete" ON vault_files;
-CREATE POLICY "vault_files_delete" ON vault_files FOR DELETE
+-- DELETE policy: Uploaders, owners, group admins, or vault admins can delete files
+DROP POLICY IF EXISTS "vault_files_delete" ON public.vault_files;
+CREATE POLICY "vault_files_delete" ON public.vault_files FOR DELETE TO authenticated
 USING (
   uploaded_by = auth.uid()
-  OR get_vault_owner(vault_id) = auth.uid()
-  OR is_group_admin(get_vault_group(vault_id))
-  OR has_vault_access_level(vault_id, ARRAY['admin'])
-  OR (uploaded_by = auth.uid() AND has_vault_access_level(vault_id, ARRAY['contributor']))
+  OR public.get_vault_owner(vault_id) = auth.uid()
+  OR public.is_group_admin(public.get_vault_group(vault_id))
+  OR public.has_vault_access_level(vault_id, ARRAY['admin'])
+  OR (uploaded_by = auth.uid() AND public.has_vault_access_level(vault_id, ARRAY['contributor']))
 );

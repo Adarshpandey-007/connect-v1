@@ -1,43 +1,54 @@
--- Fix Recursive RLS Policies for Groups
+-- Patch: Fix Recursive RLS Policies for Groups
+-- Description: Establishes a Security Definer function to check group membership,
+--              preventing infinite RLS loops that occur when policies query group_members directly.
 
--- 1. Create a Security Definer function to check membership without triggering RLS loops
-CREATE OR REPLACE FUNCTION is_group_member(check_group_id UUID)
+-- -------------------------------------------------------------
+-- 1. Security Definer Helper Function
+-- -------------------------------------------------------------
+
+-- Helper: Verify group membership without querying tables under active RLS contexts
+CREATE OR REPLACE FUNCTION public.is_group_member(check_group_id UUID)
 RETURNS BOOLEAN
-LANGUAGE sql SECURITY DEFINER
+LANGUAGE sql SECURITY DEFINER STABLE
 AS $$
   SELECT EXISTS (
-    SELECT 1 FROM group_members 
+    SELECT 1 FROM public.group_members 
     WHERE group_id = check_group_id AND user_id = auth.uid()
   );
 $$;
 
--- 2. Drop the broken recursive policies
-DROP POLICY IF EXISTS "Group creators/admins can manage members" ON group_members;
-DROP POLICY IF EXISTS "Users can view members of their groups" ON group_members;
-DROP POLICY IF EXISTS "Users can view groups they are members of" ON groups;
-DROP POLICY IF EXISTS "Users can view messages in their groups" ON group_messages;
-DROP POLICY IF EXISTS "Users can insert messages in their groups" ON group_messages;
+-- -------------------------------------------------------------
+-- 2. Clean Up broken circular policies
+-- -------------------------------------------------------------
+DROP POLICY IF EXISTS "Group creators/admins can manage members" ON public.group_members;
+DROP POLICY IF EXISTS "Users can view members of their groups" ON public.group_members;
+DROP POLICY IF EXISTS "Users can view groups they are members of" ON public.groups;
+DROP POLICY IF EXISTS "Users can view messages in their groups" ON public.group_messages;
+DROP POLICY IF EXISTS "Users can insert messages in their groups" ON public.group_messages;
 
--- 3. Apply safe policies using the helper function
--- groups
+-- -------------------------------------------------------------
+-- 3. Apply Harden Policies
+-- -------------------------------------------------------------
+
+-- public.groups policies
 CREATE POLICY "Users can view groups they are members of"
-ON groups FOR SELECT
-USING ( is_group_member(id) );
+  ON public.groups FOR SELECT TO authenticated
+  USING ( public.is_group_member(id) );
 
--- group_members
+-- public.group_members policies
 CREATE POLICY "Users can view members of their groups"
-ON group_members FOR SELECT
-USING ( is_group_member(group_id) );
+  ON public.group_members FOR SELECT TO authenticated
+  USING ( public.is_group_member(group_id) );
 
 CREATE POLICY "Authenticated users can insert group_members"
-ON group_members FOR INSERT
-WITH CHECK ( auth.role() = 'authenticated' );
+  ON public.group_members FOR INSERT TO authenticated
+  WITH CHECK ( auth.role() = 'authenticated' );
 
--- group_messages
+-- public.group_messages policies
 CREATE POLICY "Users can view messages in their groups"
-ON group_messages FOR SELECT
-USING ( is_group_member(group_id) );
+  ON public.group_messages FOR SELECT TO authenticated
+  USING ( public.is_group_member(group_id) );
 
 CREATE POLICY "Users can insert messages in their groups"
-ON group_messages FOR INSERT
-WITH CHECK ( is_group_member(group_id) AND auth.uid() = sender_id );
+  ON public.group_messages FOR INSERT TO authenticated
+  WITH CHECK ( public.is_group_member(group_id) AND auth.uid() = sender_id );
