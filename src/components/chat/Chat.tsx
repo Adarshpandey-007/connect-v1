@@ -1463,24 +1463,29 @@ export default function Chat({
       )
     }
     if (msg.type === 'file' && msg.file_url) {
+      const isPdf = /\.pdf$/i.test(msg.content)
       return (
-        <div className="flex flex-col gap-2 mt-1 border border-gray-700 bg-gray-800/10 rounded-xl p-3 max-w-[280px]">
+        <div className="flex flex-col gap-2 mt-1 border border-slate-700/50 bg-[#1f2c34]/80 hover:bg-[#202c33] rounded-xl p-3 max-w-[280px] transition-all duration-200 animate-fade-in">
           <div className="flex items-center gap-3">
-            <div className="h-10 w-10 bg-gray-850 rounded-lg flex items-center justify-center text-blue-400 border border-gray-700/50">
+            <div className={`h-10 w-10 rounded-lg flex items-center justify-center border shrink-0 ${
+              isPdf 
+                ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' 
+                : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+            }`}>
               <FileText size={20} />
             </div>
             <div className="flex-grow min-w-0">
               <p className="text-xs font-semibold text-white truncate" title={msg.content}>{msg.content}</p>
-              <p className="text-[10px] text-gray-500 mt-0.5">Cloud Attachment</p>
+              <p className="text-[10px] text-gray-400 mt-0.5">Cloud Attachment</p>
             </div>
           </div>
-          <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-gray-800">
-            <span className="text-[9px] text-gray-500 font-mono">Standard Storage</span>
+          <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-700/40">
+            <span className="text-[9px] text-gray-500 font-medium font-mono">Cloud Storage</span>
             <a
               href={msg.file_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="bg-blue-600 hover:bg-blue-500 text-white font-medium text-[10px] px-2.5 py-1 rounded transition-colors flex items-center gap-1 cursor-pointer"
+              className="bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/20 font-bold text-[10px] px-3 py-1 rounded-full transition-colors flex items-center gap-1 cursor-pointer"
             >
               <Download size={10} /> Download
             </a>
@@ -1497,28 +1502,13 @@ export default function Chat({
       }
 
       return (
-        <div className="flex flex-col gap-2 mt-1 border border-violet-500/20 bg-violet-500/5 rounded-xl p-3 max-w-[280px]">
-          <div className="flex items-center gap-3">
-            <div className="h-10 w-10 bg-violet-600/10 rounded-lg flex items-center justify-center text-violet-400 border border-violet-500/20">
-              <FileText size={20} />
-            </div>
-            <div className="flex-grow min-w-0">
-              <p className="text-xs font-semibold text-white truncate" title={meta.name}>{meta.name}</p>
-              <p className="text-[10px] text-gray-400 mt-0.5 font-mono">{formatSize(meta.size)}</p>
-            </div>
-          </div>
-          <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-violet-500/10">
-            <span className="flex items-center gap-1 text-[9px] text-violet-400 font-semibold font-mono">
-              <Zap size={10} className="animate-pulse" /> P2P Link
-            </span>
-            <button
-              onClick={() => handleP2pDownload(meta.hash, meta.name, meta.localUrl)}
-              className="bg-violet-600 hover:bg-violet-500 text-white font-medium text-[10px] px-2.5 py-1 rounded transition-colors flex items-center gap-1 cursor-pointer"
-            >
-              <Download size={10} /> Download
-            </button>
-          </div>
-        </div>
+        <P2PFileRenderer
+          meta={meta}
+          handleP2pDownload={handleP2pDownload}
+          isPartnerOnline={isPartnerOnline}
+          isGroup={isGroup}
+          createdBlobUrls={createdBlobUrlsRef}
+        />
       )
     }
     if (msg.type === 'audio' && msg.file_url) {
@@ -2152,6 +2142,170 @@ export default function Chat({
           onStartCall={startVideoCall}
         />
       )}
+    </div>
+  )
+}
+
+// ----------------------------------------------------
+// P2P File rendering helper with WhatsApp aesthetics
+// ----------------------------------------------------
+function P2PFileRenderer({
+  meta,
+  handleP2pDownload,
+  isPartnerOnline,
+  isGroup,
+  createdBlobUrls
+}: {
+  meta: {
+    name: string
+    size: number
+    type?: string
+    hash: string
+    localUrl?: string
+  }
+  handleP2pDownload: (hash: string, name: string, localUrl?: string) => void
+  isPartnerOnline: boolean
+  isGroup: boolean
+  createdBlobUrls: React.MutableRefObject<Set<string>>
+}) {
+  const [resolvedUrl, setResolvedUrl] = useState<string | null>(meta.localUrl || null)
+  const [isCheckingCache, setIsCheckingCache] = useState(true)
+  const [hasInCache, setHasInCache] = useState(false)
+
+  useEffect(() => {
+    let active = true
+    const checkCache = async () => {
+      // 1. If we have a localUrl already, validate it against the registered set
+      if (meta.localUrl && meta.localUrl.startsWith('blob:') && createdBlobUrls.current.has(meta.localUrl)) {
+        if (active) {
+          setResolvedUrl(meta.localUrl)
+          setHasInCache(true)
+          setIsCheckingCache(false)
+          return
+        }
+      }
+
+      // 2. Lookup in local IndexedDB cache
+      try {
+        const cached = await getCachedFile(meta.hash)
+        if (cached && active) {
+          const objectUrl = URL.createObjectURL(cached.blob)
+          createdBlobUrls.current.add(objectUrl)
+          setResolvedUrl(objectUrl)
+          setHasInCache(true)
+        }
+      } catch (e) {
+        console.error('[P2P] Cache lookup failed:', e)
+      }
+
+      if (active) {
+        setIsCheckingCache(false)
+      }
+    }
+
+    checkCache()
+    return () => {
+      active = false
+    }
+  }, [meta.hash, meta.localUrl, createdBlobUrls])
+
+  const isImage = /\.(jpg|jpeg|png|gif|webp|svg)$/i.test(meta.name) || (meta.type && meta.type.startsWith('image/'))
+  const isPdf = /\.pdf$/i.test(meta.name) || (meta.type && meta.type === 'application/pdf')
+
+  const formatSize = (bytes: number) => {
+    if (bytes === 0) return '0 B'
+    const k = 1024
+    const sizes = ['B', 'KB', 'MB', 'GB']
+    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i]
+  }
+
+  const handlePreviewClick = (e: React.MouseEvent) => {
+    e.preventDefault()
+    if (resolvedUrl) {
+      if (isImage) {
+        window.open(resolvedUrl, '_blank')
+      } else {
+        handleP2pDownload(meta.hash, meta.name, resolvedUrl)
+      }
+    } else {
+      handleP2pDownload(meta.hash, meta.name)
+    }
+  }
+
+  const containerClass = "flex flex-col gap-2 mt-1 border border-slate-700/50 bg-[#1f2c34]/80 hover:bg-[#202c33] rounded-xl p-3 max-w-[280px] transition-all duration-200 select-none animate-fade-in"
+
+  // Image Layout with Preview
+  if (isImage) {
+    if (resolvedUrl) {
+      return (
+        <div className="flex flex-col mt-1 max-w-[280px] rounded-xl overflow-hidden border border-slate-700/50 bg-[#1f2c34]/50 group relative animate-fade-in">
+          <a href={resolvedUrl} onClick={handlePreviewClick} target="_blank" rel="noopener noreferrer" className="block relative aspect-video w-full bg-slate-950">
+            <img src={resolvedUrl} alt={meta.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
+            <div className="absolute inset-0 bg-black/10 group-hover:bg-black/0 transition-colors" />
+          </a>
+          <div className="p-2 flex items-center justify-between gap-2 bg-[#1f2c34]/95 text-[10px] text-gray-300 font-mono select-none">
+            <div className="flex-grow truncate pr-2" title={meta.name}>{meta.name}</div>
+            <div className="shrink-0 text-gray-400 font-semibold">{formatSize(meta.size)}</div>
+          </div>
+          <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-bold text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+            <Zap size={8} className="animate-pulse" /> P2P
+          </div>
+        </div>
+      )
+    } else {
+      // Blurred/download state before download
+      return (
+        <div className="flex flex-col mt-1 w-[260px] aspect-video rounded-xl overflow-hidden border border-slate-700/50 bg-slate-900/60 hover:bg-slate-900/80 relative flex items-center justify-center p-4 text-center transition-all duration-200 animate-fade-in">
+          <div className="absolute inset-0 bg-slate-950/20 backdrop-blur-[2px]" />
+          <div className="z-10 flex flex-col items-center justify-center gap-2">
+            <div className="h-10 w-10 bg-slate-800 text-gray-300 rounded-full flex items-center justify-center border border-slate-700/60">
+              <ImageIcon size={20} />
+            </div>
+            <div className="text-[11px] text-gray-200 font-medium truncate max-w-[200px]" title={meta.name}>{meta.name}</div>
+            <div className="text-[9px] text-gray-400 font-mono">{formatSize(meta.size)}</div>
+            <button
+              onClick={() => handleP2pDownload(meta.hash, meta.name)}
+              className="mt-1 bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/20 font-bold text-[10px] px-3 py-1 rounded-full transition-colors flex items-center gap-1 cursor-pointer"
+            >
+              <Download size={10} /> Download
+            </button>
+          </div>
+          <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-bold text-emerald-400 border border-emerald-500/20 flex items-center gap-1">
+            <Zap size={8} className="animate-pulse" /> P2P
+          </div>
+        </div>
+      )
+    }
+  }
+
+  // Document/PDF Layout
+  return (
+    <div className={containerClass}>
+      <div className="flex items-center gap-3">
+        <div className={`h-10 w-10 rounded-lg flex items-center justify-center border shrink-0 ${
+          isPdf 
+            ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' 
+            : 'bg-blue-500/10 text-blue-400 border-blue-500/20'
+        }`}>
+          <FileText size={20} />
+        </div>
+        <div className="flex-grow min-w-0">
+          <p className="text-xs font-semibold text-white truncate" title={meta.name}>{meta.name}</p>
+          <p className="text-[10px] text-gray-400 mt-0.5 font-mono">{formatSize(meta.size)}</p>
+        </div>
+      </div>
+      <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-700/40">
+        <span className="flex items-center gap-1 text-[9px] text-emerald-400 font-bold font-mono">
+          <Zap size={10} className="animate-pulse" /> P2P Link
+        </span>
+        <button
+          onClick={() => handleP2pDownload(meta.hash, meta.name, resolvedUrl || undefined)}
+          className="bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/20 font-bold text-[10px] px-3 py-1 rounded-full transition-colors flex items-center gap-1 cursor-pointer"
+        >
+          {resolvedUrl ? 'Open' : <><Download size={10} /> Download</>}
+        </button>
+      </div>
     </div>
   )
 }
