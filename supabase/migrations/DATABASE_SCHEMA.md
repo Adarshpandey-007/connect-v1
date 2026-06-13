@@ -21,46 +21,72 @@ All SQL scripts must be executed in order. Executing them out of sequence will r
   * Creates `conversations` and `conversation_participants` tables to isolate 1-on-1 rooms.
   * Modifies the `messages` table schema to link directly to conversation IDs and support unread status indicators (sent, delivered, read).
 
-### [03_supabase_v2_phase5.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/03_supabase_v2_phase5.sql) — Avatars Storage Bucket Setup
+### [03_fix_delete_policy.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/03_fix_delete_policy.sql) — Message Deletion RLS Fix
+* **Purpose**: Secures message deletion logic.
+* **Scope**: Configures Row-Level Security (RLS) to restrict message deletion strictly to the participants of the conversation.
+
+### [04_supabase_v2_phase5.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/04_supabase_v2_phase5.sql) — Avatars Storage Bucket Setup
 * **Purpose**: Provisions storage infrastructure for serving user avatar images.
 * **Scope**: Creates the public 'avatars' storage bucket and sets up folder-level Row-Level Security (RLS) policies to allow users to upload, update, and delete their own profile images while allowing public reads.
 
-### [04_supabase_v3_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/04_supabase_v3_migration.sql) — Group Channels and The Vault
-* **Purpose**: Integrates group messaging and the secure cloud-storage Vault ecosystem.
+### [05_supabase_v3_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/05_supabase_v3_migration.sql) — Group Channels and Vault Metadata
+* **Purpose**: Implements schema structures for group threads and security files container.
+* **Scope**: Creates `groups`, `group_members`, `group_messages`, `vaults`, `vault_files`, and `vault_permissions` tables, introducing basic schemas and security flags.
+
+### [06_phase9_patch_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/06_phase9_patch_migration.sql) — Group Info & Invite System Migration
+* **Purpose**: Extends group structures to support optional descriptions and pending invitations.
+* **Scope**: Adds `description` to `groups` and `status` to `group_members`, and creates check functions (`is_group_member` and `has_pending_invite`).
+
+### [07_phase10_vault_tables.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/07_phase10_vault_tables.sql) — Vault Folder & Permissions
+* **Purpose**: Establishes sharing containers for folders and files.
+* **Scope**: Creates metadata schemas for cloud storage files and folder permission mappings with Viewer, Contributor, and Admin roles.
+
+### [08_phase10_vault_storage.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/08_phase10_vault_storage.sql) — Vault Storage Bucket Configuration
+* **Purpose**: Registers a private 'vault' storage bucket.
+* **Scope**: Configures RLS policies on `storage.objects` for folder ownership validation before assets are uploaded or downloaded.
+
+### [09_patch_shared_vaults.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/09_patch_shared_vaults.sql) — Shared Vaults Access
+* **Purpose**: Fixes access paths to shared vaults.
+* **Scope**: Introduces the `has_vault_permission` verification helper and incorporates it in the vaults SELECT policy.
+
+### [10_patch_vault_files_rls.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/10_patch_vault_files_rls.sql) — Vault Files Permissions
+* **Purpose**: Resolves security gaps in shared vault directories.
+* **Scope**: Introduces the `has_vault_access_level` helper to check contributor and admin rights for insertion and deletion of files.
+
+### [11_fix_groups_rls.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/11_fix_groups_rls.sql) — Group RLS Loop Remediation
+* **Purpose**: Fixes recursive execution limits on group tables.
+* **Scope**: Restructures the `is_group_member` helper function to execute as a SECURITY DEFINER routine, bypassing policy checks.
+
+### [12_fix_group_members_update.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/12_fix_group_members_update.sql) — Group Membership Updates
+* **Purpose**: Standardizes roles modifications and leave policies.
+* **Scope**: Creates permissions for users to accept invites and leave groups, and for admins to manage membership.
+
+### [13_fix_vault_recursion.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/13_fix_vault_recursion.sql) — Vault circular references RLS resolution
+* **Purpose**: Fixes circular query evaluation routes on vaults tables.
+* **Scope**: Re-writes the SELECT, INSERT, and DELETE policies for vaults, vault_files, and vault_permissions using decoupled SECURITY DEFINER helpers.
+
+### [14_supabase_v4_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/14_supabase_v4_migration.sql) — BYOS Storage & Storage Analytics
+* **Purpose**: Integrates decentralized storage provider details.
 * **Scope**:
-  * Creates `groups` and `group_members` tables to support multi-user channels.
-  * Creates `vaults`, `vault_files`, and `vault_permissions` tables, introducing role-based access control (Viewer, Contributor, Admin) for individual shared media folders.
-  * Defines helper functions to cleanly resolve access levels and prevent circular policy evaluations.
-  * Configures the private `'vault'` bucket with custom RLS rules on `storage.objects` table.
+  * Creates `storage_providers` table storing custom S3 configurations encrypted-at-rest.
+  * Adds audit logs, file deduplication hashes, and active provider lookup indexes.
+  * Registers materialized view `mv_storage_stats` for real-time dashboard analytics.
 
-### [05_supabase_v4_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/05_supabase_v4_migration.sql) — Bring Your Own Storage (BYOS) & Storage Analytics
-* **Purpose**: Supports decentralization of heavy media assets and adds storage efficiency tooling.
-* **Scope**:
-  * Creates the `storage_providers` table, storing S3-compatible credentials encrypted-at-rest.
-  * Adds `file_hash` (SHA-256 for deduplication), `last_accessed_at` (for stale tracking), and `storage_provider_id` columns to the `vault_files` table.
-  * Creates the materialized view `mv_storage_stats` to aggregate storage statistics by category, and normal views (`v_duplicate_files`, `v_stale_files`) to facilitate cleanup utilities.
+### [15_supabase_v4_phase13_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/15_supabase_v4_phase13_migration.sql) — SFU Video Call History Tracking
+* **Purpose**: Implements call logs tracking.
+* **Scope**: Creates `call_sessions` and `call_participants` tracking room names, status, active users, and call durations.
 
-### [06_supabase_v4_phase13_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/06_supabase_v4_phase13_migration.sql) — SFU Video Call History Tracking
-* **Purpose**: Tracks room-level video communication sessions and participant connections.
-* **Scope**:
-  * Creates the `call_sessions` table (tracks room names, duration, type, status).
-  * Creates `call_participants` table (tracks connection history, durations).
-  * Implements query indexing for conversations, groups, participants, and RLS rules for call logs access.
+### [16_supabase_v4_security_hardening_patch.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/16_supabase_v4_security_hardening_patch.sql) — Database Privilege Hardening
+* **Purpose**: Resolves security advisor warnings.
+* **Scope**: Locks function scopes using `SET search_path = public` and revokes execution privileges from PUBLIC on helper routines to block RPC hijacking.
 
-### [07_supabase_v4_security_hardening_patch.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/07_supabase_v4_security_hardening_patch.sql) — Database Privilege Hardening
-* **Purpose**: Resolves security warnings flagged during database linters audits.
-* **Scope**:
-  * Revokes generic execution permissions on definer trigger functions from anonymous users.
-  * Enforces explicit search paths (`SET search_path = public`) on all trigger functions to prevent schema search path hijacking.
-  * Revokes public direct HTTP select rights on the `mv_storage_stats` materialized view to prevent data leaks.
+### [17_supabase_v4_views_security_patch.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/17_supabase_v4_views_security_patch.sql) — View Definer Hardening
+* **Purpose**: Protects views from RLS bypass.
+* **Scope**: Re-declares deduplication and stale views `WITH (security_invoker = true)`.
 
-### [08_supabase_v4_views_security_patch.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/08_supabase_v4_views_security_patch.sql) — View Definer Hardening
-* **Purpose**: Hardens relational views against Row-Level Security (RLS) bypasses.
-* **Scope**: Recreates storage cleaning helper views (`v_duplicate_files`, `v_stale_files`) explicitly declaring `WITH (security_invoker = true)` to guarantee that database queries respect the active user's RLS constraints.
-
-### [09_supabase_v5_phase15_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/09_supabase_v5_phase15_migration.sql) — P2P File Messaging Support
-* **Purpose**: Extends message verification structures for direct client sharing.
-* **Scope**: Drops the legacy check constraint on the `messages.type` column and adds support for the new `p2p-file` type. This enables WebRTC Data Channel transfers to record message receipts without routing file blobs through cloud storage buckets.
+### [18_supabase_v5_phase15_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/18_supabase_v5_phase15_migration.sql) — P2P File Messaging Support
+* **Purpose**: Support direct client-to-client transfers.
+* **Scope**: Replaces legacy messages type check constraint to accept `p2p-file` and `file` types.
 
 ---
 

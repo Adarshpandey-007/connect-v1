@@ -41,4 +41,4 @@ To prevent the conversation from returning upon a hard refresh, the Supabase dat
 
 ### Executed Bug Fixes:
 1. **Cross-Contamination Fixed**: The React `useEffect` inside `Chat.tsx` now successfully tracks `conversationId`. It flushes the screen blank `setMessages([])` and detaches the old listeners before fetching the new contact's messages, fully isolating the chats.
-2. **Clear Conversation Fixed**: Generated `fix_delete_policy.sql` to permanently allow the database to erase rows when "Clear Chat" is clicked.
+2. **Clear Conversation Fixed**: Generated [03_fix_delete_policy.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/03_fix_delete_policy.sql) to permanently allow the database to erase rows when "Clear Chat" is clicked.
