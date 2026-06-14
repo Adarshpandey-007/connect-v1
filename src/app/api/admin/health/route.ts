@@ -115,7 +115,7 @@ export async function GET() {
     // 4. LiveKit SFU
     const lkStart = Date.now()
     try {
-      const lkUrl = process.env.LIVEKIT_URL
+      const lkUrl = process.env.LIVEKIT_URL || process.env.NEXT_PUBLIC_LIVEKIT_URL
       const lkKey = process.env.LIVEKIT_API_KEY
       const lkSecret = process.env.LIVEKIT_API_SECRET
       if (!lkUrl || !lkKey || !lkSecret) {
