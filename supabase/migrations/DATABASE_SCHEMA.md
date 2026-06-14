@@ -88,7 +88,16 @@ All SQL scripts must be executed in order. Executing them out of sequence will r
 * **Purpose**: Support direct client-to-client transfers.
 * **Scope**: Replaces legacy messages type check constraint to accept `p2p-file` and `file` types.
 
+### [19_admin_dashboard_setup.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/19_admin_dashboard_setup.sql) — Admin Dashboard Infrastructure (Phase 16)
+* **Purpose**: Adds admin authentication roles and platform visitor analytics.
+* **Scope**:
+  * Adds `role` column to `profiles` checking for `user` or `admin`. Promotes the oldest user if no admin exists.
+  * Creates `visitor_logs` table tracking IP addresses, paths, referrers, and user agents with dedicated indexing.
+  * Configures Row-Level Security (RLS) to restrict visitor log access solely to authenticated platform admins.
+  * Registers a SECURITY DEFINER helper function `public.is_platform_admin()` with restricted execution path locks.
+
 ---
+
 
 ## Safety and Best Practices for Contributors
 

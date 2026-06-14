@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut, Settings, Share2, Mail, MessageCircle, Copy, Loader2, HardDrive } from 'lucide-react'
+import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut, Settings, Share2, Mail, MessageCircle, Copy, Loader2, HardDrive, Shield } from 'lucide-react'
 
 export default function DashboardUI({ currentUser }: { currentUser: { id: string, email: string } }) {
   const [activeTab, setActiveTab] = useState<'connections' | 'groups' | 'pending' | 'search'>('connections')
@@ -21,6 +21,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
   const [hasSearched, setHasSearched] = useState(false)
   const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
+  const [isAdmin, setIsAdmin] = useState(false)
   const router = useRouter()
   const supabase = createClient()
 
@@ -29,6 +30,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
     fetchPendingRequests()
     fetchGroups()
     fetchPendingGroupInvites()
+    checkAdminStatus()
 
     // Initialize Supabase Presence
     const channel = supabase.channel('online-users')
@@ -74,6 +76,21 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
       supabase.removeChannel(channel)
     }
   }, [])
+
+  const checkAdminStatus = async () => {
+    try {
+      const { data, error } = await supabase
+        .from('profiles')
+        .select('role')
+        .eq('id', currentUser.id)
+        .single()
+      if (!error && data?.role === 'admin') {
+        setIsAdmin(true)
+      }
+    } catch (err) {
+      console.error('Error checking admin status:', err)
+    }
+  }
 
   const fetchConnections = async () => {
     // Fetch accepted connections where the user is either user_id or friend_id
@@ -318,6 +335,16 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
           Connect
         </h1>
         <div className="flex items-center gap-4">
+          {isAdmin && (
+            <button
+              onClick={() => router.push('/admin')}
+              className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-400 hover:bg-amber-500/20 hover:text-amber-300 transition-all"
+              title="Admin Panel"
+            >
+              <Shield size={14} />
+              Admin
+            </button>
+          )}
           <span className="text-sm text-gray-400 hidden sm:inline">{currentUser.email}</span>
           <button onClick={() => router.push('/settings')} className="text-gray-400 hover:text-white transition" title="Settings">
             <Settings size={20} />
@@ -364,6 +391,14 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
           >
             <Search size={18} /> Find Users
           </button>
+          {isAdmin && (
+            <button
+              onClick={() => router.push('/admin')}
+              className="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium text-gray-400 hover:bg-gray-800 hover:text-gray-200 transition-colors"
+            >
+              <Shield size={18} className="text-amber-500" /> Admin Dashboard
+            </button>
+          )}
         </div>
 
         {/* Main Content Area */}
