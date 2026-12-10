@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
     }
 
     // 5. Authorize: Verify user has access to this conversation/group
-    // For DM rooms: check conversation membership
+    // For DM rooms: check conversation membership AND active accepted connection
     if (roomName.startsWith('connect-dm-')) {
       const conversationId = roomName.replace('connect-dm-', '')
       const { data: membership, error: memberError } = await supabase
@@ -64,9 +64,20 @@ export async function POST(request: NextRequest) {
           { status: 403 }
         )
       }
+
+      const { data: activeDm, error: dmCheckError } = await supabase.rpc('is_dm_member_active', {
+        check_conversation_id: conversationId,
+      })
+
+      if (dmCheckError || !activeDm) {
+        return NextResponse.json(
+          { error: 'Forbidden: Active accepted connection required to join call' },
+          { status: 403 }
+        )
+      }
     }
 
-    // For Group rooms: check group membership
+    // For Group rooms: check accepted group membership
     if (roomName.startsWith('connect-group-')) {
       const groupId = roomName.replace('connect-group-', '')
       const { data: membership, error: memberError } = await supabase
@@ -74,11 +85,12 @@ export async function POST(request: NextRequest) {
         .select('group_id')
         .eq('group_id', groupId)
         .eq('user_id', user.id)
+        .eq('status', 'accepted')
         .single()
 
       if (memberError || !membership) {
         return NextResponse.json(
-          { error: 'Forbidden: Not a member of this group' },
+          { error: 'Forbidden: Accepted group membership required' },
           { status: 403 }
         )
       }

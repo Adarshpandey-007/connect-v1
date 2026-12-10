@@ -102,6 +102,21 @@ All SQL scripts must be executed in order. Executing them out of sequence will r
   * Registers `public.is_conversation_participant(uuid)` (`SECURITY DEFINER`, `search_path = public`) and updates the `conversation_participants` SELECT policy to avoid recursive lookups.
   * Registers `public.get_or_create_dm_conversation(uuid)` (`SECURITY DEFINER`, `search_path = public`) to verify an accepted connection and atomically return or provision the DM room and both participant rows.
 
+### [21_vault_three_tier_architecture.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/21_vault_three_tier_architecture.sql) — 3-Tier Vault Architecture & Zero-Trust Access Hardening
+* **Purpose**: Replaces personal-vault sharing (`vault_permissions`) with private `personal`, mutual 1-on-1 `dm`, and `group` shared vaults, fixes connection deletion/blocking RLS, and hardens storage object access.
+* **Scope**:
+  * Deduplicates legacy `personal` and `group` vaults safely, adds `vaults.conversation_id`, expands `type` to `('personal', 'dm', 'group')` with partial unique indexes, and tracks `vault_files.source_file_id`.
+  * Adds `SECURITY DEFINER` helpers (`public.is_dm_member_active`, `public.can_read_vault`, `public.can_upload_vault`, `public.can_delete_vault_file`, `public.safe_parse_uuid`) and atomic RPCs (`public.get_or_create_dm_vault`, `public.get_or_create_group_vault`) with `SET search_path = public`.
+  * Enables `DELETE` and bidirectional `UPDATE` RLS on `public.connections`, attributes `mv_storage_stats` by `uploaded_by`, hardens `touch_vault_file`, and safely removes legacy `vault_permissions`.
+
+### [22_realtime_calls_notifications_hardening.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/22_realtime_calls_notifications_hardening.sql) — Global Calls, Realtime Notifications & Security Hardening
+* **Purpose**: Enables app-wide incoming call alerting, unified Realtime notification feeds, secure group/referral invite links, call history fallback, and P0 role/policy locks.
+* **Scope**:
+  * Creates `public.call_invitations` and `public.notifications` tables with RLS and Supabase Realtime triggers for DM/group messages, friend requests, group invites, and missed calls, plus `create_call_invite`, `respond_call_invite`, and `mark_notifications_read` RPCs (`SET search_path = public`).
+  * Expands `call_sessions` SELECT RLS to active DM and accepted group participants for local & webhook call history.
+  * Adds `groups.invite_code` + `accept_group_invite_link(uuid, uuid)`, `connect_by_username(text)`, and username metadata persistence in `handle_new_user()`.
+  * Protects `profiles.role` (`trg_protect_profile_role`) and `group_members.role` (`trg_protect_group_member_role`), tightens `gm_insert` & `audit_logs_insert_own`, and adds `UPDATE`/`DELETE` moderation policies on `group_messages`.
+
 ---
 
 

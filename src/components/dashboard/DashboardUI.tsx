@@ -1,17 +1,22 @@
 'use client'
 
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
-import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut, Settings, Share2, Mail, MessageCircle, Copy, Loader2, HardDrive, Shield } from 'lucide-react'
+import { Search, UserPlus, Users, Clock, Check, X, MessageSquare, LogOut, Settings, Share2, Mail, MessageCircle, Copy, Loader2, HardDrive, Shield, Video, PhoneIncoming, PhoneMissed, PhoneOutgoing } from 'lucide-react'
+import { useGlobalRealtime } from '@/components/realtime/GlobalRealtimeProvider'
+import NotificationBell from '@/components/realtime/NotificationBell'
+import ConfirmModal from '@/components/ui/ConfirmModal'
 
 export default function DashboardUI({ currentUser }: { currentUser: { id: string, email: string } }) {
-  const [activeTab, setActiveTab] = useState<'connections' | 'groups' | 'pending' | 'search'>('connections')
+  const [activeTab, setActiveTab] = useState<'connections' | 'groups' | 'calls' | 'pending' | 'search'>('connections')
   const [searchQuery, setSearchQuery] = useState('')
   const [searchResults, setSearchResults] = useState<any[]>([])
   const [connections, setConnections] = useState<any[]>([])
+  const [convByFriend, setConvByFriend] = useState<Record<string, string>>({})
   const [groups, setGroups] = useState<any[]>([])
+  const [callHistory, setCallHistory] = useState<any[]>([])
   const [pendingRequests, setPendingRequests] = useState<any[]>([])
   const [pendingGroupInvites, setPendingGroupInvites] = useState<any[]>([])
   const [isCreatingGroup, setIsCreatingGroup] = useState(false)
@@ -19,63 +24,51 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
   const [selectedFriends, setSelectedFriends] = useState<string[]>([])
   const [groupCreateStep, setGroupCreateStep] = useState(1)
   const [hasSearched, setHasSearched] = useState(false)
-  const [onlineUsers, setOnlineUsers] = useState<Set<string>>(new Set())
   const [loading, setLoading] = useState(false)
   const [isAdmin, setIsAdmin] = useState(false)
+  const [confirmRemoveConn, setConfirmRemoveConn] = useState<{ id: string; label: string } | null>(null)
+  const [removingConn, setRemovingConn] = useState(false)
   const router = useRouter()
-  const supabase = createClient()
+  const [supabase] = useState(() => createClient())
+  const { onlineUsers, unreadByReference, notifications } = useGlobalRealtime()
+
+  const fetchCallHistory = useCallback(async () => {
+    const { data, error } = await supabase
+      .from('call_sessions')
+      .select('id, room_name, conversation_id, group_id, initiated_by, started_at, ended_at, duration_seconds, call_type, status, groups(name)')
+      .order('started_at', { ascending: false })
+      .limit(25)
+
+    if (!error && data) {
+      setCallHistory(data)
+    }
+  }, [supabase])
 
   useEffect(() => {
+    if (typeof window !== 'undefined') {
+      const tab = new URLSearchParams(window.location.search).get('tab')
+      if (tab === 'requests') setActiveTab('pending')
+      else if (tab === 'calls') setActiveTab('calls')
+      else if (tab === 'groups') setActiveTab('groups')
+    }
     fetchConnections()
     fetchPendingRequests()
     fetchGroups()
     fetchPendingGroupInvites()
+    fetchCallHistory()
     checkAdminStatus()
-
-    // Initialize Supabase Presence
-    const channel = supabase.channel('online-users')
-
-    channel
-      .on('presence', { event: 'sync' }, () => {
-        const newState = channel.presenceState()
-        const onlineIds = new Set<string>()
-        
-        for (const id in newState) {
-          // extract the user_id from the presence payload
-          const presenceArray = newState[id] as any[]
-          if (presenceArray && presenceArray.length > 0) {
-            onlineIds.add(presenceArray[0].user_id)
-          }
-        }
-        setOnlineUsers(onlineIds)
-      })
-      .on('presence', { event: 'join' }, ({ key, newPresences }) => {
-        setOnlineUsers(prev => {
-          const updated = new Set(prev)
-          newPresences.forEach((p: any) => updated.add(p.user_id))
-          return updated
-        })
-      })
-      .on('presence', { event: 'leave' }, ({ key, leftPresences }) => {
-        setOnlineUsers(prev => {
-          const updated = new Set(prev)
-          leftPresences.forEach((p: any) => updated.delete(p.user_id))
-          return updated
-        })
-      })
-      .subscribe(async (status) => {
-        if (status === 'SUBSCRIBED') {
-          await channel.track({
-            user_id: currentUser.id,
-            online_at: new Date().toISOString(),
-          })
-        }
-      })
-
-    return () => {
-      supabase.removeChannel(channel)
-    }
   }, [])
+
+  // Auto-refresh dashboard lists when new real-time notifications arrive
+  const latestNotificationId = notifications[0]?.id
+  useEffect(() => {
+    if (!latestNotificationId) return
+    const latest = notifications[0]
+    if (latest.type === 'connection_request') fetchPendingRequests()
+    else if (latest.type === 'connection_accepted') fetchConnections()
+    else if (latest.type === 'group_invite') fetchPendingGroupInvites()
+    else if (latest.type === 'missed_call') fetchCallHistory()
+  }, [latestNotificationId])
 
   const checkAdminStatus = async () => {
     try {
@@ -112,6 +105,29 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
       const allConns = [...formattedInitiated, ...formattedReceived]
       const uniqueConns = Array.from(new Map(allConns.map(item => [item.friendId, item])).values())
       setConnections(uniqueConns)
+
+      // Map friendId -> conversation_id for live unread indicators on cards
+      const { data: myConvs } = await supabase
+        .from('conversation_participants')
+        .select('conversation_id')
+        .eq('user_id', currentUser.id)
+
+      const convIds = myConvs?.map(c => c.conversation_id) || []
+      if (convIds.length > 0) {
+        const { data: peerRows } = await supabase
+          .from('conversation_participants')
+          .select('conversation_id, user_id')
+          .in('conversation_id', convIds)
+          .neq('user_id', currentUser.id)
+
+        if (peerRows) {
+          const map: Record<string, string> = {}
+          for (const row of peerRows) {
+            map[row.user_id] = row.conversation_id
+          }
+          setConvByFriend(map)
+        }
+      }
     }
   }
 
@@ -310,15 +326,26 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
     else { toast.success('User blocked'); fetchPendingRequests(); }
   }
 
-  const removeConnection = async (connectionId: string) => {
-    if (!window.confirm("Are you sure you want to remove this connection?")) return;
-    const { error } = await supabase.from('connections').delete().eq('id', connectionId)
-    if (error) toast.error('Failed to remove connection')
-    else { toast.success('Connection removed'); fetchConnections(); }
+  const removeConnection = (connectionId: string, label: string) => {
+    setConfirmRemoveConn({ id: connectionId, label })
   }
 
-  const openDirectChat = async (friendId: string) => {
-    const toastId = toast.loading('Opening chat...');
+  const executeRemoveConnection = async () => {
+    if (!confirmRemoveConn) return
+    setRemovingConn(true)
+    const { error } = await supabase.from('connections').delete().eq('id', confirmRemoveConn.id)
+    if (error) {
+      toast.error('Failed to remove connection')
+    } else {
+      toast.success('Connection removed')
+      setConfirmRemoveConn(null)
+      fetchConnections()
+    }
+    setRemovingConn(false)
+  }
+
+  const openDirectChat = async (friendId: string, startCall = false) => {
+    const toastId = toast.loading(startCall ? 'Starting call...' : 'Opening chat...');
     try {
       const { data: sharedConvId, error: convError } = await supabase.rpc(
         'get_or_create_dm_conversation',
@@ -332,7 +359,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
       }
 
       toast.dismiss(toastId);
-      router.push(`/chat/${sharedConvId}`);
+      router.push(startCall ? `/chat/${sharedConvId}?call=1` : `/chat/${sharedConvId}`);
     } catch (err) {
       console.error(err);
       toast.error('Failed to open chat.', { id: toastId });
@@ -365,6 +392,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
           <span className="text-sm text-[var(--text-secondary)] hidden sm:inline truncate max-w-[200px] lg:max-w-xs">
             {currentUser.email}
           </span>
+          <NotificationBell />
           <button
             onClick={() => router.push('/settings')}
             aria-label="Settings"
@@ -404,6 +432,12 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
             className="min-h-11 flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-400 hover:bg-[var(--bg-elevated)] hover:text-slate-100 transition-colors"
           >
             <HardDrive size={18} /> My Vault
+          </button>
+          <button
+            onClick={() => { setActiveTab('calls'); fetchCallHistory(); }}
+            className={`min-h-11 flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${activeTab === 'calls' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-[var(--bg-elevated)] hover:text-slate-100'}`}
+          >
+            <PhoneIncoming size={18} /> Call History
           </button>
           <button
             onClick={() => setActiveTab('pending')}
@@ -611,7 +645,10 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                 <div className="grid gap-3 sm:grid-cols-2">
                   {connections.map((conn) => {
                     const isOnline = onlineUsers.has(conn.friendId)
-                    
+                    const convId = convByFriend[conn.friendId]
+                    const unread = convId ? (unreadByReference[convId] || 0) : 0
+                    const friendLabel = conn.friend.display_name || conn.friend.username || conn.friend.email
+
                     return (
                       <div 
                         key={conn.id}
@@ -632,11 +669,26 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                           <div className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[var(--bg-surface)] ${isOnline ? 'bg-emerald-500' : 'bg-slate-500'}`} />
                         </div>
                         <div className="min-w-0 flex-1">
-                          <p className="font-medium text-[var(--text-primary)] truncate">@{conn.friend.username || 'unknown'}</p>
+                          <div className="flex items-center gap-2 min-w-0">
+                            <p className="font-medium text-[var(--text-primary)] truncate">@{conn.friend.username || 'unknown'}</p>
+                            {unread > 0 && (
+                              <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">
+                                {unread > 99 ? '99+' : unread}
+                              </span>
+                            )}
+                          </div>
                           <p className="text-sm text-[var(--text-secondary)] truncate">{conn.friend.display_name || conn.friend.email}</p>
                         </div>
+                        <button
+                          onClick={(e) => { e.stopPropagation(); openDirectChat(conn.friendId, true); }}
+                          aria-label={`Video call ${friendLabel}`}
+                          className="shrink-0 min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-emerald-400 hover:bg-emerald-500/10 transition-colors"
+                          title="Start Video Call"
+                        >
+                          <Video size={17} />
+                        </button>
                         <button 
-                          onClick={(e) => { e.stopPropagation(); removeConnection(conn.id); }}
+                          onClick={(e) => { e.stopPropagation(); removeConnection(conn.id, friendLabel); }}
                           aria-label={`Remove ${conn.friend.username || conn.friend.email}`}
                           className="shrink-0 min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                           title="Remove Connection"
@@ -687,12 +739,117 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                           )}
                         </div>
                       </div>
-                      <div className="p-4 pt-8 min-w-0">
-                        <p className="font-semibold text-[var(--text-primary)] text-base truncate">{group.name}</p>
-                        <p className="text-xs text-[var(--text-muted)] mt-1">Group Chat &amp; Vault</p>
+                      <div className="p-4 pt-8 min-w-0 flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <p className="font-semibold text-[var(--text-primary)] text-base truncate">{group.name}</p>
+                          <p className="text-xs text-[var(--text-muted)] mt-1">Group Chat &amp; Vault</p>
+                        </div>
+                        {(unreadByReference[group.id] || 0) > 0 && (
+                          <span className="shrink-0 min-w-5 h-5 px-1.5 rounded-full bg-blue-600 text-white text-[11px] font-bold flex items-center justify-center">
+                            {unreadByReference[group.id] > 99 ? '99+' : unreadByReference[group.id]}
+                          </span>
+                        )}
                       </div>
                     </div>
                   ))}
+                </div>
+              )}
+            </div>
+          )}
+
+          {activeTab === 'calls' && (
+            <div className="max-w-2xl mx-auto">
+              <div className="flex items-center justify-between gap-3 mb-5">
+                <h2 className="text-xl sm:text-2xl font-semibold text-[var(--text-primary)]">Call History</h2>
+                <button
+                  type="button"
+                  onClick={fetchCallHistory}
+                  className="text-xs font-medium px-3 py-1.5 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-slate-300 transition-colors"
+                >
+                  Refresh
+                </button>
+              </div>
+              {callHistory.length === 0 ? (
+                <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] py-12 px-6 text-center">
+                  <PhoneIncoming size={28} className="mx-auto text-slate-600 mb-2.5" />
+                  <p className="text-sm font-medium text-slate-300">No calls recorded yet</p>
+                  <p className="text-xs text-[var(--text-muted)] mt-1">
+                    Outgoing, completed, declined, and missed calls will appear here.
+                  </p>
+                </div>
+              ) : (
+                <div className="space-y-2.5">
+                  {callHistory.map((call) => {
+                    const isMissed = call.status === 'missed'
+                    const isRejected = call.status === 'rejected'
+                    const isOutgoing = call.initiated_by === currentUser.id
+                    const matchedFriend = call.conversation_id
+                      ? Object.entries(convByFriend).find(([, cid]) => cid === call.conversation_id)?.[0]
+                      : null
+                    const connObj = matchedFriend
+                      ? connections.find((c) => c.friendId === matchedFriend)
+                      : null
+                    const label =
+                      call.call_type === 'group'
+                        ? call.groups?.name || 'Group Call'
+                        : connObj?.friend?.display_name ||
+                          connObj?.friend?.username ||
+                          'Direct Call'
+                    const targetRoute =
+                      call.call_type === 'group' && call.group_id
+                        ? `/group/${call.group_id}`
+                        : call.conversation_id
+                          ? `/chat/${call.conversation_id}`
+                          : '/'
+
+                    return (
+                      <div
+                        key={call.id}
+                        className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5"
+                      >
+                        <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            className={`h-10 w-10 rounded-xl flex items-center justify-center shrink-0 border ${
+                              isMissed || isRejected
+                                ? 'bg-red-500/10 text-red-400 border-red-500/25'
+                                : isOutgoing
+                                  ? 'bg-blue-500/10 text-blue-400 border-blue-500/25'
+                                  : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/25'
+                            }`}
+                          >
+                            {isMissed || isRejected ? (
+                              <PhoneMissed size={17} />
+                            ) : isOutgoing ? (
+                              <PhoneOutgoing size={17} />
+                            ) : (
+                              <PhoneIncoming size={17} />
+                            )}
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-sm font-medium text-white truncate">{label}</p>
+                            <p className="text-xs text-[var(--text-secondary)] truncate">
+                              <span className="capitalize">{call.status}</span>
+                              {call.duration_seconds ? ` · ${call.duration_seconds}s` : ''} ·{' '}
+                              {new Date(call.started_at).toLocaleString([], {
+                                month: 'short',
+                                day: 'numeric',
+                                hour: '2-digit',
+                                minute: '2-digit',
+                              })}
+                            </p>
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => router.push(`${targetRoute}?call=1`)}
+                          aria-label={`Call back ${label}`}
+                          className="min-h-9 shrink-0 px-3 py-1.5 rounded-lg bg-[var(--bg-elevated)] hover:bg-[#232c3d] border border-[var(--border-strong)] text-xs font-medium text-white flex items-center gap-1.5 transition-colors"
+                        >
+                          <Video size={14} className="text-blue-400" /> Call
+                        </button>
+                      </div>
+                    )
+                  })}
                 </div>
               )}
             </div>
@@ -834,6 +991,13 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
           <span className="text-[10px] font-medium">Groups</span>
         </button>
         <button
+          onClick={() => { setActiveTab('calls'); fetchCallHistory(); }}
+          className={`min-h-11 min-w-12 flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 ${activeTab === 'calls' ? 'text-blue-400' : 'text-slate-400'}`}
+        >
+          <PhoneIncoming size={20} />
+          <span className="text-[10px] font-medium">Calls</span>
+        </button>
+        <button
           onClick={() => router.push('/vault')}
           className="min-h-11 min-w-12 flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-slate-400"
         >
@@ -862,6 +1026,16 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
           <span className="text-[10px] font-medium">Find</span>
         </button>
       </nav>
+
+      <ConfirmModal
+        open={!!confirmRemoveConn}
+        title="Remove connection?"
+        description={`Removing ${confirmRemoveConn?.label || 'this user'} revokes access to your direct chat and mutual shared vault.`}
+        confirmLabel="Remove"
+        loading={removingConn}
+        onConfirm={executeRemoveConnection}
+        onCancel={() => setConfirmRemoveConn(null)}
+      />
     </div>
   )
 }

@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
+import { useRouter } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { X, Pencil, Video, UserPlus, Search, Shield, LogOut, Trash2, Check, Crown, Link2, Loader2, ChevronRight, HardDrive, RefreshCw } from 'lucide-react'
 
@@ -23,6 +24,7 @@ type GroupData = {
   name: string
   description?: string
   avatar_url?: string
+  invite_code?: string
   created_by: string
   created_at: string
 }
@@ -35,6 +37,8 @@ export default function GroupInfo({
   isVisible,
   autoReconnect = false,
   onToggleAutoReconnect,
+  onManualReconnect,
+  connectionStatus = 'connected',
 }: {
   groupId: string
   currentUser: { id: string; email: string }
@@ -43,6 +47,8 @@ export default function GroupInfo({
   isVisible: boolean
   autoReconnect?: boolean
   onToggleAutoReconnect?: () => void
+  onManualReconnect?: () => void
+  connectionStatus?: string
 }) {
   const [group, setGroup] = useState<GroupData | null>(null)
   const [members, setMembers] = useState<Member[]>([])
@@ -59,6 +65,7 @@ export default function GroupInfo({
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false)
 
   const supabase = createClient()
+  const router = useRouter()
   const isCreator = group?.created_by === currentUser.id
   const isAdmin = members.some(m => m.user_id === currentUser.id && m.role === 'admin')
   const acceptedMembers = members.filter(m => m.status === 'accepted')
@@ -89,7 +96,6 @@ export default function GroupInfo({
       .from('group_members')
       .select('user_id, role, status, profiles:user_id(id, username, display_name, email, avatar_url)')
       .eq('group_id', groupId)
-      .eq('status', 'accepted')
     if (!error && data) setMembers(data as any)
   }
 
@@ -181,7 +187,7 @@ export default function GroupInfo({
     if (error) toast.error('Failed to exit group')
     else {
       toast.success('You left the group')
-      window.location.href = '/'
+      router.push('/')
     }
   }
 
@@ -191,14 +197,16 @@ export default function GroupInfo({
     if (error) toast.error('Failed to delete group')
     else {
       toast.success('Group deleted')
-      window.location.href = '/'
+      router.push('/')
     }
   }
 
   const copyInviteLink = () => {
-    const url = `${window.location.origin}/group/${groupId}`
+    const url = group?.invite_code
+      ? `${window.location.origin}/join/group/${groupId}?code=${group.invite_code}`
+      : `${window.location.origin}/group/${groupId}`
     navigator.clipboard.writeText(url)
-    toast.success('Group link copied!')
+    toast.success('Group invite link copied!')
   }
 
   const createdDate = group?.created_at
@@ -303,7 +311,7 @@ export default function GroupInfo({
                   <UserPlus size={18} className="text-blue-400" />
                   <span className="text-xs text-slate-300 font-medium">Add</span>
                 </button>
-                <button onClick={() => window.location.href = `/group/${groupId}/vault`} className="min-h-16 flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] transition">
+                <button onClick={() => router.push(`/group/${groupId}/vault`)} className="min-h-16 flex flex-col items-center justify-center gap-1.5 p-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] transition">
                   <HardDrive size={18} className="text-amber-400" />
                   <span className="text-xs text-slate-300 font-medium">Vault</span>
                 </button>
@@ -349,21 +357,35 @@ export default function GroupInfo({
               {/* Connection Setting */}
               {onToggleAutoReconnect && (
                 <div className="px-5 py-4 border-b border-[var(--border-subtle)]">
-                  <label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 cursor-pointer">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <RefreshCw size={16} className="text-slate-400 shrink-0" />
-                      <span className="text-sm font-medium text-[var(--text-primary)]">Auto-Reconnect</span>
-                    </div>
-                    <div className="relative inline-flex items-center shrink-0">
-                      <input
-                        type="checkbox"
-                        checked={autoReconnect}
-                        onChange={onToggleAutoReconnect}
-                        className="sr-only peer"
-                      />
-                      <div className="w-10 h-6 bg-slate-700 rounded-full peer peer-checked:bg-blue-600 transition-colors after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[18px] after:w-[18px] after:transition-transform peer-checked:after:translate-x-4" />
-                    </div>
-                  </label>
+                  <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2.5">
+                    <label className="flex items-center justify-between gap-3 cursor-pointer">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <RefreshCw size={16} className="text-slate-400 shrink-0" />
+                        <div className="min-w-0">
+                          <span className="text-sm font-medium text-[var(--text-primary)] block">Auto-Reconnect</span>
+                          <span className="text-xs text-[var(--text-secondary)] capitalize">Sync: {connectionStatus}</span>
+                        </div>
+                      </div>
+                      <div className="relative inline-flex items-center shrink-0">
+                        <input
+                          type="checkbox"
+                          checked={autoReconnect}
+                          onChange={onToggleAutoReconnect}
+                          className="sr-only peer"
+                        />
+                        <div className="w-10 h-6 bg-slate-700 rounded-full peer peer-checked:bg-blue-600 transition-colors after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[18px] after:w-[18px] after:transition-transform peer-checked:after:translate-x-4" />
+                      </div>
+                    </label>
+                    {onManualReconnect && (
+                      <button
+                        type="button"
+                        onClick={onManualReconnect}
+                        className="w-full min-h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors"
+                      >
+                        <RefreshCw size={13} /> Refresh Live Sync
+                      </button>
+                    )}
+                  </div>
                 </div>
               )}
 

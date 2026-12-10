@@ -4,12 +4,24 @@ import { useState, useEffect, useRef } from 'react'
 import { useRouter } from 'next/navigation'
 import { createClient } from '@/lib/supabase/client'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Upload, Loader2, Save, Lock, User, AtSign, Key, Share2, Copy, MessageCircle, HardDrive, Trash2, Cloud, Database, ShieldAlert, Sparkles } from 'lucide-react'
+import { ArrowLeft, Upload, Loader2, Save, Lock, User, AtSign, Key, Share2, Copy, MessageCircle, HardDrive, Trash2, Cloud, Database, ShieldAlert, Sparkles, Bell, Volume2, BellOff } from 'lucide-react'
 import { QRCodeSVG } from 'qrcode.react'
+import { useGlobalRealtime } from '@/components/realtime/GlobalRealtimeProvider'
+import ConfirmModal from '@/components/ui/ConfirmModal'
 
 export default function SettingsUI() {
   const router = useRouter()
   const [supabase] = useState(() => createClient())
+  const {
+    dndEnabled,
+    soundEnabled,
+    desktopNotifsEnabled,
+    setDndEnabled,
+    setSoundEnabled,
+    requestDesktopPermission,
+  } = useGlobalRealtime()
+  const [confirmProviderId, setConfirmProviderId] = useState<string | null>(null)
+  const [deletingProvider, setDeletingProvider] = useState(false)
   
   const [loading, setLoading] = useState(true)
   const [saving, setSaving] = useState(false)
@@ -129,15 +141,21 @@ export default function SettingsUI() {
     }
   }
 
-  const handleDeleteProvider = async (id: string) => {
-    if (!confirm('Are you sure you want to delete this storage provider? Files already uploaded will remain in your bucket, but new uploads will fallback to default storage.')) return
+  const handleDeleteProvider = (id: string) => {
+    setConfirmProviderId(id)
+  }
+
+  const executeDeleteProvider = async () => {
+    if (!confirmProviderId) return
+    setDeletingProvider(true)
     const toastId = toast.loading('Deleting storage provider...')
     try {
-      const res = await fetch(`/api/vault/storage-provider?id=${id}`, {
+      const res = await fetch(`/api/vault/storage-provider?id=${confirmProviderId}`, {
         method: 'DELETE'
       })
       if (res.ok) {
         toast.success('Storage provider removed', { id: toastId })
+        setConfirmProviderId(null)
         fetchStorageProviders()
         fetchStorageStats()
       } else {
@@ -146,6 +164,8 @@ export default function SettingsUI() {
       }
     } catch (err: any) {
       toast.error(err.message || 'Failed to delete provider', { id: toastId })
+    } finally {
+      setDeletingProvider(false)
     }
   }
 
@@ -714,6 +734,67 @@ export default function SettingsUI() {
             )}
           </div>
 
+          {/* Notifications & Alerts Section */}
+          <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-5 sm:p-6 space-y-4">
+            <h2 className="text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Bell size={18} className="text-blue-400" /> Notifications &amp; Alerts
+            </h2>
+
+            <div className="space-y-3">
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-white">Desktop &amp; OS Alerts</p>
+                  <p className="text-xs text-[var(--text-secondary)]">
+                    Receive browser notifications for incoming calls and messages when this tab is hidden.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => requestDesktopPermission()}
+                  className={`min-h-9 shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                    desktopNotifsEnabled
+                      ? 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/30'
+                      : 'bg-blue-600 hover:bg-blue-500 text-white'
+                  }`}
+                >
+                  {desktopNotifsEnabled ? 'Enabled' : 'Enable Alerts'}
+                </button>
+              </div>
+
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 cursor-pointer">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <Volume2 size={16} className="text-slate-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-white">Sound &amp; Ringtone</p>
+                    <p className="text-xs text-[var(--text-secondary)]">Play ringtones on calls and soft chimes on alerts.</p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={soundEnabled}
+                  onChange={(e) => setSoundEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-blue-600 shrink-0"
+                />
+              </label>
+
+              <label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3.5 cursor-pointer">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <BellOff size={16} className="text-amber-400 shrink-0" />
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium text-white">Do Not Disturb</p>
+                    <p className="text-xs text-[var(--text-secondary)]">Mute popup toasts and sounds while keeping your inbox updated.</p>
+                  </div>
+                </div>
+                <input
+                  type="checkbox"
+                  checked={dndEnabled}
+                  onChange={(e) => setDndEnabled(e.target.checked)}
+                  className="h-4 w-4 accent-amber-500 shrink-0"
+                />
+              </label>
+            </div>
+          </div>
+
           {/* Security Section */}
           <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-5 sm:p-6">
             <h2 className="text-lg font-semibold text-[var(--text-primary)] mb-5">Security</h2>
@@ -752,6 +833,16 @@ export default function SettingsUI() {
 
         </div>
       </div>
+
+      <ConfirmModal
+        open={!!confirmProviderId}
+        title="Delete storage provider?"
+        description="Existing files remain in your S3 bucket, and new personal vault uploads will fallback to managed storage."
+        confirmLabel="Remove Provider"
+        loading={deletingProvider}
+        onConfirm={executeDeleteProvider}
+        onCancel={() => setConfirmProviderId(null)}
+      />
     </div>
   )
 }

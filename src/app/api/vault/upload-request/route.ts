@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createClient } from '@/lib/supabase/server';
 import { checkRateLimit } from '@/lib/security/rate-limit';
+import { verifyVaultUploadAccess } from '@/lib/vault/access';
 
 const MAX_FILE_SIZE = 10 * 1024 * 1024 * 1024; // 10 GB hard limit
 
@@ -36,9 +37,9 @@ export async function POST(req: NextRequest) {
     const body: UploadRequestBody = await req.json();
     const { fileName, fileType, fileSize, vaultId } = body;
 
-    if (!fileName || !fileType || !fileSize || !vaultId) {
+    if (!fileName || typeof fileType !== 'string' || typeof fileSize !== 'number' || Number.isNaN(fileSize) || fileSize < 0 || !vaultId) {
       return NextResponse.json(
-        { error: 'Missing required fields: fileName, fileType, fileSize, vaultId' },
+        { error: 'Missing or invalid required fields: fileName, fileType, fileSize, vaultId' },
         { status: 400 }
       );
     }
@@ -58,39 +59,26 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
     }
 
-    // ── 3. Check vault access permissions ─────────────────────
-    const { data: vault, error: vaultError } = await supabase
-      .from('vaults')
-      .select('owner_id, type')
-      .eq('id', vaultId)
-      .single();
+    // ── 3. Check 3-tier vault upload permissions ──────────────
+    const { vault, errorStatus, errorMessage } = await verifyVaultUploadAccess(
+      supabase,
+      vaultId,
+      user.id
+    );
 
-    if (vaultError || !vault) {
-      return NextResponse.json({ error: 'Vault not found or inaccessible' }, { status: 404 });
+    if (!vault) {
+      return NextResponse.json({ error: errorMessage }, { status: errorStatus || 403 });
     }
 
-    // Verify the user has upload permissions (owner, admin, or contributor)
-    if (vault.owner_id !== user.id) {
-      const { data: perm } = await supabase
-        .from('vault_permissions')
-        .select('access_level')
-        .eq('vault_id', vaultId)
-        .eq('user_id', user.id)
-        .single();
-
-      if (!perm || perm.access_level === 'viewer') {
-        return NextResponse.json({ error: 'Insufficient permissions to upload to this vault' }, { status: 403 });
-      }
-    }
-
-    // ── 4. Fetch user's active BYOS provider ─────────────────
-    // User client is perfectly authorized to select their own providers via RLS policies
-    const { data: provider } = await supabase
-      .from('storage_providers')
-      .select('*')
-      .eq('user_id', user.id)
-      .eq('is_active', true)
-      .maybeSingle();
+    // ── 4. Personal Vault BYOS lookup (Shared dm/group vaults always use shared storage) ──
+    const { data: provider } = vault.type === 'personal'
+      ? await supabase
+          .from('storage_providers')
+          .select('*')
+          .eq('user_id', user.id)
+          .eq('is_active', true)
+          .maybeSingle()
+      : { data: null };
 
     // ── 5A. BYOS path: return upload metadata for server-side proxy ──
     // Note: We use a server-side proxy upload (/api/vault/upload-proxy) instead of

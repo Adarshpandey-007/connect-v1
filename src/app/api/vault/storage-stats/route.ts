@@ -35,11 +35,11 @@ export async function GET() {
     } else {
       console.warn('[storage-stats] Materialized view unavailable, falling back to vault_files:', viewResult.error.message);
 
-      // Fallback: compute stats directly from vault_files (accessible via RLS)
+      // Fallback: compute stats directly from vault_files uploaded by this user
       const { data: files, error: filesError } = await supabase
         .from('vault_files')
         .select('type, size')
-        .eq('user_id', user.id);
+        .eq('uploaded_by', user.id);
 
       if (filesError) {
         console.error('[storage-stats] fallback query error:', filesError);

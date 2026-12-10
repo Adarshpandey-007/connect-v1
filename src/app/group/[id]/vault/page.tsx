@@ -2,19 +2,28 @@ import { createClient } from "@/lib/supabase/server"
 import { redirect } from "next/navigation"
 import VaultUI from "@/components/vault/VaultUI"
 
-export default async function GroupVaultPage({ params }: { params: { id: string } }) {
+export const dynamic = 'force-dynamic'
+
+export default async function GroupVaultPage({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}) {
+  const { id: groupId } = await params
   const supabase = await createClient()
-  const { data: { user } } = await supabase.auth.getUser()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
 
   if (!user) {
     redirect("/login")
   }
 
-  // 1. Verify user is in the group
+  // 1. Verify accepted group membership
   const { data: membership } = await supabase
     .from('group_members')
     .select('role')
-    .eq('group_id', params.id)
+    .eq('group_id', groupId)
     .eq('user_id', user.id)
     .eq('status', 'accepted')
     .single()
@@ -23,48 +32,31 @@ export default async function GroupVaultPage({ params }: { params: { id: string 
     redirect("/")
   }
 
-  // 2. Check if group vault exists
-  let { data: groupVault, error } = await supabase
-    .from('vaults')
-    .select('id')
-    .eq('group_id', params.id)
-    .eq('type', 'group')
-    .single()
+  // 2. Atomically retrieve or initialize group vault (any accepted member may open)
+  const { data: vaultId, error: vaultError } = await supabase.rpc(
+    'get_or_create_group_vault',
+    { p_group_id: groupId }
+  )
 
-  // 3. If not, create it
-  if (error || !groupVault) {
-    const { data: newVault, error: createError } = await supabase
-      .from('vaults')
-      .insert({
-        owner_id: user.id, // Group vaults have the creator as owner_id
-        type: 'group',
-        group_id: params.id
-      })
-      .select('id')
-      .single()
-      
-    if (createError) {
-      console.error("Failed to initialize group vault", createError)
-    } else {
-      groupVault = newVault
-    }
+  if (vaultError) {
+    console.error("Failed to initialize group vault", vaultError)
   }
 
-  // 4. Get Group Details for UI
+  // 3. Get Group Details for UI
   const { data: groupDetails } = await supabase
     .from('groups')
     .select('name')
-    .eq('id', params.id)
+    .eq('id', groupId)
     .single()
 
   return (
     <main className="h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
-      {groupVault ? (
-        <VaultUI 
-          currentUser={{ id: user.id, email: user.email! }} 
-          vaultId={groupVault.id} 
+      {vaultId ? (
+        <VaultUI
+          currentUser={{ id: user.id, email: user.email! }}
+          vaultId={vaultId as string}
           title={`${groupDetails?.name || 'Group'} Vault`}
-          backUrl={`/group/${params.id}`}
+          backUrl={`/group/${groupId}`}
         />
       ) : (
         <div className="flex items-center justify-center h-full text-red-500">

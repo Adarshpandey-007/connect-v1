@@ -3,6 +3,7 @@ import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 import ServiceWorkerRegister from "@/components/pwa/ServiceWorkerRegister";
 import VisitorLogger from "@/components/analytics/VisitorLogger";
+import GlobalRealtimeProvider from "@/components/realtime/GlobalRealtimeProvider";
 import { Toaster } from "react-hot-toast";
 
 const geistSans = Geist({
@@ -58,7 +59,9 @@ export default function RootLayout({
             },
           }}
         />
-        {children}
+        <GlobalRealtimeProvider>
+          {children}
+        </GlobalRealtimeProvider>
       </body>
     </html>
   );

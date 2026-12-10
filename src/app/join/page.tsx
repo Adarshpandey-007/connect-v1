@@ -1,5 +1,7 @@
 import { ArrowRight, Shield, Zap, Users } from 'lucide-react'
 import Link from 'next/link'
+import { createClient } from '@/lib/supabase/server'
+import JoinAcceptClient from '@/components/join/JoinAcceptClient'
 
 export const metadata = {
   title: 'Join Connect',
@@ -12,7 +14,20 @@ export default async function JoinPage({
   searchParams: Promise<{ ref?: string }>
 }) {
   const resolvedParams = await searchParams
-  const referrer = resolvedParams?.ref || 'A friend'
+  const rawRef = resolvedParams?.ref?.trim()
+  const referrer = rawRef || 'A friend'
+  const hasRealRef = Boolean(rawRef && rawRef !== 'A friend')
+
+  const supabase = await createClient()
+  const {
+    data: { user },
+  } = await supabase.auth.getUser()
+
+  const refQuery = hasRealRef ? `&ref=${encodeURIComponent(rawRef!)}` : ''
+  const signUpHref = `/login?mode=signup${refQuery}`
+  const signInHref = hasRealRef
+    ? `/login?ref=${encodeURIComponent(rawRef!)}`
+    : '/login'
 
   return (
     <main className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 pb-safe overflow-hidden">
@@ -49,18 +64,39 @@ export default async function JoinPage({
         </div>
 
         <div className="space-y-4">
-          <Link 
-            href="/login" 
-            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-500"
-          >
-            Accept Invitation <ArrowRight size={18} />
-          </Link>
-          <p className="text-center text-sm text-[var(--text-secondary)]">
-            Already have an account?{' '}
-            <Link href="/login" className="inline-flex min-h-10 items-center px-1 text-blue-400 hover:underline font-medium">
-              Sign in
+          {user && hasRealRef ? (
+            <>
+              <JoinAcceptClient referrer={rawRef!} />
+              <p className="text-center text-sm text-[var(--text-secondary)]">
+                Signed in as <span className="text-white font-medium">{user.email}</span> ·{' '}
+                <Link href="/" className="text-blue-400 hover:underline font-medium">
+                  Open Dashboard
+                </Link>
+              </p>
+            </>
+          ) : user ? (
+            <Link
+              href="/"
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-500"
+            >
+              Go to Dashboard <ArrowRight size={18} />
             </Link>
-          </p>
+          ) : (
+            <>
+              <Link
+                href={signUpHref}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-500"
+              >
+                Accept Invitation <ArrowRight size={18} />
+              </Link>
+              <p className="text-center text-sm text-[var(--text-secondary)]">
+                Already have an account?{' '}
+                <Link href={signInHref} className="inline-flex min-h-10 items-center px-1 text-blue-400 hover:underline font-medium">
+                  Sign in
+                </Link>
+              </p>
+            </>
+          )}
         </div>
       </div>
     </main>

@@ -167,6 +167,8 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
   const [supabase] = useState(() => createClient())
   const channelRef = useRef<any>(null)
   const ringtoneRef = useRef<HTMLAudioElement | null>(null)
+  const ringTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const activeInviteIdsRef = useRef<string[]>([])
 
   // Track which media devices were successfully granted
   const [mediaGrants, setMediaGrants] = useState({ video: true, audio: true })
@@ -200,22 +202,41 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
     }
   }, [])
 
+  const clearRingTimeout = useCallback(() => {
+    if (ringTimeoutRef.current) {
+      clearTimeout(ringTimeoutRef.current)
+      ringTimeoutRef.current = null
+    }
+  }, [])
+
+  const updateActiveInvites = useCallback(
+    async (action: 'accepted' | 'rejected' | 'missed' | 'canceled' | 'ended') => {
+      const ids = [...activeInviteIdsRef.current]
+      if (ids.length === 0) return
+      activeInviteIdsRef.current = []
+      await Promise.all(
+        ids.map((id) =>
+          supabase.rpc('respond_call_invite', { p_invite_id: id, p_action: action })
+        )
+      )
+    },
+    [supabase]
+  )
+
   const startRinging = useCallback(() => {
     ringtoneRef.current?.play().catch(() => {})
   }, [])
 
   const stopRinging = useCallback(() => {
+    clearRingTimeout()
     if (ringtoneRef.current) {
       ringtoneRef.current.pause()
       ringtoneRef.current.currentTime = 0
     }
-  }, [])
-
-
+  }, [clearRingTimeout])
 
   // ─── Signaling Channel (Supabase Realtime) ────────────────────
-  // This channel is ONLY used for ring/accept/reject/end signals.
-  // All media negotiation is handled by LiveKit internally.
+  // Uses callPhaseRef so phase changes do NOT tear down/resubscribe the channel.
   useEffect(() => {
     const channel = supabase.channel(`video_signal_${conversationId}`, {
       config: { broadcast: { ack: false } },
@@ -229,17 +250,23 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
 
         switch (type) {
           case 'call-request':
-            if (callPhase === 'idle') {
+            if (callPhaseRef.current === 'idle') {
+              callPhaseRef.current = 'incoming'
               setCallPhase('incoming')
               startRinging()
+            } else if (!isGroup) {
+              channelRef.current?.send({
+                type: 'broadcast',
+                event: 'call-signal',
+                payload: { type: 'call-busy', sender_id: currentUser.id },
+              })
             }
             break
 
           case 'call-accept':
             stopRinging()
-            // The caller already requested permissions during initiateCall,
-            // so transition directly to connecting.
-            if (callPhase !== 'connecting') {
+            if (callPhaseRef.current === 'ringing' || callPhaseRef.current === 'idle') {
+              callPhaseRef.current = 'connecting'
               setCallPhase('connecting')
             }
             break
@@ -247,15 +274,29 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
           case 'call-reject':
             stopRinging()
             if (!isGroup) {
+              activeInviteIdsRef.current = []
+              callPhaseRef.current = 'idle'
               setCallPhase('idle')
               clearToken()
               toast.error(`${partnerName} declined the call.`)
             }
             break
 
+          case 'call-busy':
+            stopRinging()
+            if (!isGroup) {
+              activeInviteIdsRef.current = []
+              callPhaseRef.current = 'idle'
+              setCallPhase('idle')
+              clearToken()
+              toast(`${partnerName} is currently on another call.`)
+            }
+            break
+
           case 'call-end':
             stopRinging()
             if (!isGroup) {
+              activeInviteIdsRef.current = []
               callPhaseRef.current = 'idle'
               setCallPhase('idle')
               clearToken()
@@ -267,24 +308,17 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
       .subscribe()
 
     return () => {
+      clearRingTimeout()
       supabase.removeChannel(channel)
     }
-  }, [conversationId, currentUser.id, isGroup, partnerName, supabase, callPhase, startRinging, stopRinging, clearToken])
+  }, [conversationId, currentUser.id, isGroup, partnerName, supabase, startRinging, stopRinging, clearToken, clearRingTimeout])
 
   // ─── Call Actions ──────────────────────────────────────────────
-  // CRITICAL: On mobile browsers, getUserMedia MUST be the very first
-  // async operation after the user's tap/click. Any setState or network
-  // call before it will "consume" the user gesture activation, causing
-  // the browser to silently block the camera permission prompt.
-
-  const initiateCall = async () => {
-    // Step 1: Request camera+mic permissions IMMEDIATELY from the click.
-    // This MUST happen before any setState or channel.send calls.
+  const initiateCall = useCallback(async () => {
     setPermissionError(null)
     const result = await requestMediaPermissions()
 
     if (result.error && !result.audioGranted) {
-      // Fatal: no audio at all — can't make a call
       setPermissionError(result.error)
       toast.error(result.error, {
         duration: 6000,
@@ -293,7 +327,6 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
       return
     }
 
-    // Step 2: Store grants so LiveKitRoom gets the right config
     setMediaGrants({
       video: result.videoGranted,
       audio: result.audioGranted,
@@ -307,16 +340,45 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
       })
     }
 
-    // Step 3: NOW send the ring signal (permissions are already granted)
+    // Create DB call invitation(s) so callee receives global overlay on /, /vault, /settings, etc.
+    const { data: invites } = await supabase.rpc('create_call_invite', {
+      p_call_type: isGroup ? 'group' : 'dm',
+      p_target_id: conversationId,
+      p_call_mode: result.videoGranted ? 'video' : 'audio',
+    })
+    if (Array.isArray(invites)) {
+      activeInviteIdsRef.current = invites.map((i: any) => i.invite_id).filter(Boolean)
+    }
+
     channelRef.current?.send({
       type: 'broadcast',
       event: 'call-signal',
       payload: { type: 'call-request', sender_id: currentUser.id },
     })
 
-    // Step 4: Transition to connecting
-    setCallPhase('connecting')
-  }
+    if (isGroup) {
+      callPhaseRef.current = 'connecting'
+      setCallPhase('connecting')
+    } else {
+      callPhaseRef.current = 'ringing'
+      setCallPhase('ringing')
+      clearRingTimeout()
+      ringTimeoutRef.current = setTimeout(async () => {
+        if (callPhaseRef.current === 'ringing') {
+          await updateActiveInvites('missed')
+          callPhaseRef.current = 'idle'
+          setCallPhase('idle')
+          clearToken()
+          channelRef.current?.send({
+            type: 'broadcast',
+            event: 'call-signal',
+            payload: { type: 'call-end', sender_id: currentUser.id },
+          })
+          toast(`${partnerName} did not answer.`)
+        }
+      }, 35000)
+    }
+  }, [conversationId, currentUser.id, isGroup, partnerName, requestMediaPermissions, supabase, clearRingTimeout, updateActiveInvites, clearToken])
 
   useImperativeHandle(ref, () => ({
     startCall: () => {
@@ -326,10 +388,8 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
     },
   }))
 
-  const acceptCall = async () => {
+  const acceptCall = useCallback(async (audioOnlyOverride = false) => {
     stopRinging()
-
-    // Step 1: Request permissions FIRST from the accept button tap
     setPermissionError(null)
     const result = await requestMediaPermissions()
 
@@ -339,37 +399,56 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
         duration: 6000,
         style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #f85149' },
       })
+      callPhaseRef.current = 'idle'
       setCallPhase('idle')
       return
     }
 
     setMediaGrants({
-      video: result.videoGranted,
+      video: audioOnlyOverride ? false : result.videoGranted,
       audio: result.audioGranted,
     })
 
-    if (!result.videoGranted && result.audioGranted) {
-      toast('Joining call with audio only — camera unavailable.', {
+    if ((!result.videoGranted || audioOnlyOverride) && result.audioGranted) {
+      toast('Joining call with audio only.', {
         icon: '🎤',
         duration: 3000,
         style: { background: '#161b22', color: '#f0f6fc', border: '1px solid #58a6ff' },
       })
     }
 
-    // Step 2: NOW notify the caller that we accepted
     channelRef.current?.send({
       type: 'broadcast',
       event: 'call-signal',
       payload: { type: 'call-accept', sender_id: currentUser.id },
     })
 
-    // Step 3: Transition to connecting
+    callPhaseRef.current = 'connecting'
     setCallPhase('connecting')
-  }
+  }, [currentUser.id, requestMediaPermissions, stopRinging])
 
-  const rejectCall = () => {
+  // Auto-accept when routed from the Global Incoming Call Overlay (?acceptCall=video|audio)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    const acceptMode = params.get('acceptCall')
+    if (acceptMode && callPhaseRef.current === 'idle') {
+      params.delete('acceptCall')
+      const cleanSearch = params.toString()
+      window.history.replaceState(
+        {},
+        '',
+        window.location.pathname + (cleanSearch ? `?${cleanSearch}` : '')
+      )
+      void acceptCall(acceptMode === 'audio')
+    }
+  }, [acceptCall])
+
+  const rejectCall = async () => {
     stopRinging()
+    callPhaseRef.current = 'idle'
     setCallPhase('idle')
+    await updateActiveInvites('rejected')
     channelRef.current?.send({
       type: 'broadcast',
       event: 'call-signal',
@@ -377,11 +456,14 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
     })
   }
 
-  const endCall = () => {
+  const endCall = async () => {
+    const wasRinging = callPhaseRef.current === 'ringing'
     stopRinging()
     clearToken()
+    callPhaseRef.current = 'idle'
     setCallPhase('idle')
     setPermissionError(null)
+    await updateActiveInvites(wasRinging ? 'canceled' : 'ended')
     channelRef.current?.send({
       type: 'broadcast',
       event: 'call-signal',
@@ -484,7 +566,7 @@ export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV
                     Decline
                   </button>
                   <button
-                    onClick={acceptCall}
+                    onClick={() => acceptCall(false)}
                     className="flex-1 sm:flex-none min-h-10 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors"
                   >
                     Accept

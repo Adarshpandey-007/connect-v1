@@ -25,6 +25,15 @@ export default async function ChatPage(props: { params: Promise<{ id: string }> 
     redirect("/");
   }
 
+  // Enforce active accepted connection status (revokes access after unfriend/block)
+  const { data: activeDm, error: activeErr } = await supabase.rpc('is_dm_member_active', {
+    check_conversation_id: conversationId,
+  });
+
+  if (activeErr || !activeDm) {
+    redirect("/");
+  }
+
   // Get the friend's details for this conversation
   const { data: friendParticipant } = await supabase
     .from('conversation_participants')

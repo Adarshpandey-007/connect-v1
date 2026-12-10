@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, ArrowLeft, Check, CheckCheck, ArrowDown, Lock, Unlock, Key, Zap, FileText, File as FileIcon, UploadCloud, Download, Video, Info } from 'lucide-react'
+import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, ArrowLeft, Check, CheckCheck, ArrowDown, Lock, Unlock, Key, Zap, FileText, File as FileIcon, UploadCloud, Download, Video, Info, HardDrive } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { deriveRoomKey, encryptMessage, decryptMessage } from '@/lib/security/crypto'
 import { getCachedFile, encryptAndCacheFile } from '@/lib/cache/vault-cache'
@@ -10,6 +10,8 @@ import toast from 'react-hot-toast'
 import VideoCallSwitch, { type VideoCallHandle } from '../video/VideoCallSwitch'
 import GroupInfo from '../group/GroupInfo'
 import ContactInfo from './ContactInfo'
+import ConfirmModal from '../ui/ConfirmModal'
+import { useGlobalRealtime } from '../realtime/GlobalRealtimeProvider'
 import EmojiPicker from 'emoji-picker-react'
 import { GiphyFetch } from '@giphy/js-fetch-api'
 import { Grid } from '@giphy/react-components'
@@ -155,9 +157,14 @@ export default function Chat({
     }
   }
   const [connectionStatus, setConnectionStatus] = useState<ConnectionStatus>('connecting')
+  const [isSustainedDisconnect, setIsSustainedDisconnect] = useState(false)
+  const [isNetworkOffline, setIsNetworkOffline] = useState(
+    typeof navigator !== 'undefined' ? !navigator.onLine : false
+  )
   const [offlineQueue, setOfflineQueue] = useState<Message[]>([])
   const [autoReconnect, setAutoReconnect] = useState(true) // Turn Auto-Reconnect on by default for high-availability P2P stability
   const [reconnectTrigger, setReconnectTrigger] = useState(0)
+  const { onlineUsers } = useGlobalRealtime()
   
   // Pagination & Typings
   const [isLoadingMore, setIsLoadingMore] = useState(false)
@@ -683,6 +690,8 @@ export default function Chat({
   const [isSyncing, setIsSyncing] = useState(false)
   const [showNewMessagesBtn, setShowNewMessagesBtn] = useState(false)
   const [showGroupInfo, setShowGroupInfo] = useState(false)
+  const [confirmClearOpen, setConfirmClearOpen] = useState(false)
+  const [clearingChat, setClearingChat] = useState(false)
   const [showContactInfo, setShowContactInfo] = useState(false)
 
   const [supabase] = useState(() => createClient())
@@ -698,6 +707,20 @@ export default function Chat({
   const [popoverWidth, setPopoverWidth] = useState(320)
 
   const startVideoCall = () => videoCallRef.current?.startCall()
+
+  // Trigger outbound call when routed with ?call=1 (e.g. from Dashboard quick Call button)
+  useEffect(() => {
+    if (typeof window === 'undefined') return
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('call') === '1') {
+      params.delete('call')
+      const clean = params.toString()
+      window.history.replaceState({}, '', window.location.pathname + (clean ? `?${clean}` : ''))
+      setTimeout(() => {
+        videoCallRef.current?.startCall()
+      }, 250)
+    }
+  }, [])
 
   useEffect(() => {
     const updateWidth = () => {
@@ -723,7 +746,7 @@ export default function Chat({
     const fetchMessages = async () => {
       const { data, error } = await supabase
         .from(tableName)
-        .select('*, profiles(email, display_name)')
+        .select('*, profiles(email, display_name, username, avatar_url)')
         .eq(filterCol, conversationId)
         .order('created_at', { ascending: false }) // Fetch descending
         .limit(20)
@@ -760,29 +783,49 @@ export default function Chat({
     }
     fetchMessages()
 
-    // 2. Subscribe to real-time changes with reconnect logic
-    let channel: any;
+    // 2. Subscribe to real-time changes with debounced reconnect & active-channel guard
+    let isCancelled = false
+    let channel: any
+    let backoffMs = 2000
+    let disconnectGraceTimer: ReturnType<typeof setTimeout> | null = null
+
+    const clearTimers = () => {
+      if (retryTimeoutRef.current) {
+        clearTimeout(retryTimeoutRef.current)
+        retryTimeoutRef.current = null
+      }
+      if (disconnectGraceTimer) {
+        clearTimeout(disconnectGraceTimer)
+        disconnectGraceTimer = null
+      }
+    }
+
+    const handleOnline = () => {
+      setIsNetworkOffline(false)
+      setReconnectTrigger(p => p + 1)
+    }
+    const handleOffline = () => {
+      setIsNetworkOffline(true)
+      setConnectionStatus('disconnected')
+      setIsSustainedDisconnect(true)
+    }
+
+    if (typeof window !== 'undefined') {
+      window.addEventListener('online', handleOnline)
+      window.addEventListener('offline', handleOffline)
+    }
 
     const connectChannel = () => {
-      setConnectionStatus(prev => (prev === 'disconnected' ? 'reconnecting' : 'connecting'))
+      if (isCancelled) return
+      setConnectionStatus(prev => (prev === 'connected' ? 'reconnecting' : 'connecting'))
 
-      // Clean up any existing channel with the same name from Supabase client cache to prevent duplicate subscription errors
-      const existingChannel = supabase.getChannels().find(
-        (c: any) => c.topic === `realtime:chat_room_${conversationId}` || c.topic === `chat_room_${conversationId}` || c.name === `realtime:chat_room_${conversationId}` || c.name === `chat_room_${conversationId}`
-      )
-      if (existingChannel) {
-        supabase.removeChannel(existingChannel)
-      }
-
-      channel = supabase
-        .channel(`chat_room_${conversationId}`)
-      
+      channel = supabase.channel(`chat_room_${conversationId}_${reconnectTrigger}`)
       channelRef.current = channel
 
       channel
         .on(
           'postgres_changes',
-          { event: 'INSERT', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
+          { event: 'INSERT', schema: 'public', table: tableName, filter: `${filterCol}=eq.${conversationId}` },
           (payload: any) => {
             const newMsg = payload.new as any
             if (newMsg.created_at) {
@@ -825,7 +868,7 @@ export default function Chat({
                               localUrl: localMeta.localUrl || dbMeta.localUrl
                             })
                           }
-                        } catch (e) {
+                        } catch {
                           return { ...processedMsg, content: m.content }
                         }
                       }
@@ -842,7 +885,7 @@ export default function Chat({
         )
         .on(
           'postgres_changes',
-          { event: 'UPDATE', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
+          { event: 'UPDATE', schema: 'public', table: tableName, filter: `${filterCol}=eq.${conversationId}` },
           (payload: any) => {
             const updatedMsg = payload.new as any;
             const processUpdate = async () => {
@@ -861,7 +904,7 @@ export default function Chat({
         )
         .on(
           'postgres_changes',
-          { event: 'DELETE', schema: 'public', table: tableName, filter: `conversation_id=eq.${conversationId}` },
+          { event: 'DELETE', schema: 'public', table: tableName, filter: `${filterCol}=eq.${conversationId}` },
           (payload: any) => {
             const oldMsg = payload.old as any
             if (oldMsg && oldMsg.id) {
@@ -894,15 +937,19 @@ export default function Chat({
           if (target_id && target_id !== currentUser.id) return
           handleP2pSignal(type, data, sender_id, fileMetadata)
         })
-        .subscribe((status: any, err?: any) => {
+        .subscribe((status: any) => {
+          // Ignore delayed lifecycle callbacks from stale/unmounted channels
+          if (isCancelled || channelRef.current !== channel) return
+
           if (status === 'SUBSCRIBED') {
+            backoffMs = 2000
+            clearTimers()
             setConnectionStatus('connected')
-            // Emit presence state initially
+            setIsSustainedDisconnect(false)
             channel.track({ user_id: currentUser.id, typing: false }).catch((err: any) => {
               console.error("Initial presence track failed:", err)
             })
 
-            // Mark all unread from partner as read on connection
             supabase
               .from(tableName)
               .update({ status: 'read' })
@@ -910,25 +957,38 @@ export default function Chat({
               .neq('sender_id', currentUser.id)
               .eq('status', 'sent')
               .then()
-
-            if (retryTimeoutRef.current) {
-              clearTimeout(retryTimeoutRef.current)
-              retryTimeoutRef.current = null
-            }
           } else if (status === 'CLOSED' || status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
-            setConnectionStatus('disconnected')
-            
-            // Auto reconnect every 2 seconds ONLY if autoReconnect is enabled
-             if (autoReconnectRef.current && !retryTimeoutRef.current) {
-               retryTimeoutRef.current = setTimeout(() => {
-                 retryTimeoutRef.current = null
-                 if (channelRef.current) {
-                   supabase.removeChannel(channelRef.current)
-                   channelRef.current = null
-                 }
-                 connectChannel()
-               }, 2000)
-             }
+            const browserOffline = typeof navigator !== 'undefined' && !navigator.onLine
+            if (browserOffline) {
+              setConnectionStatus('disconnected')
+              setIsSustainedDisconnect(true)
+              return
+            }
+
+            setConnectionStatus('reconnecting')
+            if (!disconnectGraceTimer) {
+              disconnectGraceTimer = setTimeout(() => {
+                if (!isCancelled) {
+                  setConnectionStatus('disconnected')
+                  setIsSustainedDisconnect(true)
+                }
+              }, 4500)
+            }
+
+            if (autoReconnectRef.current && !retryTimeoutRef.current) {
+              const delay = backoffMs
+              backoffMs = Math.min(20000, backoffMs * 2)
+              retryTimeoutRef.current = setTimeout(() => {
+                retryTimeoutRef.current = null
+                if (isCancelled) return
+                const stale = channelRef.current
+                channelRef.current = null
+                if (stale) {
+                  supabase.removeChannel(stale)
+                }
+                connectChannel()
+              }, delay)
+            }
           }
         })
     }
@@ -936,17 +996,16 @@ export default function Chat({
     connectChannel()
 
     return () => {
-      console.log("Cleaning up channel")
-      if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
-      if (channelRef.current) {
-        supabase.removeChannel(channelRef.current)
-        channelRef.current = null
+      isCancelled = true
+      clearTimers()
+      if (typeof window !== 'undefined') {
+        window.removeEventListener('online', handleOnline)
+        window.removeEventListener('offline', handleOffline)
       }
-      const existingChannel = supabase.getChannels().find(
-        (c: any) => c.topic === `realtime:chat_room_${conversationId}` || c.topic === `chat_room_${conversationId}` || c.name === `realtime:chat_room_${conversationId}` || c.name === `chat_room_${conversationId}`
-      )
-      if (existingChannel) {
-        supabase.removeChannel(existingChannel)
+      const active = channelRef.current
+      channelRef.current = null
+      if (active) {
+        supabase.removeChannel(active)
       }
     }
   }, [supabase, currentUser.id, reconnectTrigger, conversationId])
@@ -979,7 +1038,7 @@ export default function Chat({
       const oldestMsg = messages[0]
       const { data, error } = await supabase
         .from(tableName)
-        .select('*, profiles(email, display_name)')
+        .select('*, profiles(email, display_name, username, avatar_url)')
         .eq(filterCol, conversationId)
         .lt('created_at', oldestMsg.created_at)
         .order('created_at', { ascending: false })
@@ -1027,7 +1086,7 @@ export default function Chat({
         if (lastMessageTimeRef.current) {
           const { data } = await supabase
             .from(tableName)
-            .select('*, profiles(email, display_name)')
+            .select('*, profiles(email, display_name, username, avatar_url)')
             .eq(filterCol, conversationId)
             .gt('created_at', lastMessageTimeRef.current)
             .order('created_at', { ascending: true })
@@ -1091,7 +1150,7 @@ export default function Chat({
         if (!lastMessageTimeRef.current) return
         const { data, error } = await supabase
           .from(tableName)
-          .select('*, profiles(email, display_name)')
+          .select('*, profiles(email, display_name, username, avatar_url)')
           .eq(filterCol, conversationId)
           .gt('created_at', lastMessageTimeRef.current)
           .order('created_at', { ascending: true })
@@ -1162,25 +1221,25 @@ export default function Chat({
     }
   }, [connectionStatus, offlineQueue, supabase, conversationId, isE2ee, roomKey])
 
-  // Clear chat history
-  const clearChat = async () => {
-    if (!window.confirm("Are you sure you want to clear the entire conversation? This action cannot be undone and will delete messages for both of you.")) return;
-
+  // Clear chat history (confirmed via Obsidian modal)
+  const executeClearChat = async () => {
+    setClearingChat(true)
     try {
-      // In Supabase, you must pass a filter to delete(). 
-      // Deleting all messages matching any ID type (like gt a long time ago, or neq undefined):
       const { error } = await supabase
         .from(tableName)
         .delete()
         .eq(filterCol, conversationId)
-      
-      if (error) throw error;
-      
-      setMessages([]);
-      toast.success("Chat cleared gracefully.");
+
+      if (error) throw error
+
+      setMessages([])
+      setConfirmClearOpen(false)
+      toast.success('Chat cleared gracefully.')
     } catch (error: any) {
-      console.error(error);
-      toast.error(`Clear failed: ${error.message}`);
+      console.error(error)
+      toast.error(`Clear failed: ${error.message}`)
+    } finally {
+      setClearingChat(false)
     }
   }
 
@@ -1289,6 +1348,7 @@ export default function Chat({
     }
 
     // Text message logic
+    const isBrowserOffline = typeof navigator !== 'undefined' && !navigator.onLine
     const optimisticMsg: Message = {
       id: Math.random().toString(), // fake ID until DB generates real one
       sender_id: currentUser.id,
@@ -1297,15 +1357,15 @@ export default function Chat({
       file_url: null,
       created_at: new Date().toISOString(),
       profiles: { email: currentUser.email, display_name: 'You' },
-      syncStatus: connectionStatus === 'connected' ? undefined : 'pending'
+      syncStatus: isBrowserOffline ? 'pending' : undefined
     }
     
     setMessages(prev => [...prev, optimisticMsg])
     console.log("Attempting to send message:", content, "from user:", currentUser.id)
 
-    if (connectionStatus !== 'connected') {
+    if (isBrowserOffline) {
       setOfflineQueue(prev => [...prev, optimisticMsg])
-      toast.success("Saved offline. Will send when connected.")
+      toast.success("Saved offline. Will send when back online.")
       return
     }
 
@@ -1685,49 +1745,56 @@ export default function Chat({
                       }`}
                     >
                       {roomKey ? <Unlock size={10} /> : <Lock size={10} />}
-                      <span className="hidden sm:inline">{roomKey ? 'Decrypted' : 'Locked'}</span>
+                      <span className={isCallActive ? 'hidden' : 'hidden sm:inline'}>{roomKey ? 'Decrypted' : 'Locked'}</span>
                     </span>
                   )}
                 </div>
                 <p className="text-xs flex items-center gap-1.5 mt-0.5 text-[var(--text-secondary)] truncate">
-                  <span className={`w-2 h-2 rounded-full shrink-0 ${
-                    connectionStatus === 'connected' ? 'bg-emerald-500' :
-                    connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'bg-amber-500' :
-                    'bg-red-500'
-                  }`} />
-                  <span className="truncate">
-                    {connectionStatus === 'connected' ? 'Connected' :
-                     connectionStatus === 'reconnecting' ? 'Reconnecting...' :
-                     connectionStatus === 'connecting' ? 'Connecting...' :
-                     'Offline'}
-                  </span>
+                  {partnerTyping ? (
+                    <span className="text-blue-400 font-medium truncate">typing...</span>
+                  ) : isGroup ? (
+                    <span className="truncate">Group channel</span>
+                  ) : (
+                    <>
+                      <span
+                        className={`w-2 h-2 rounded-full shrink-0 ${
+                          (partnerId && onlineUsers.has(partnerId)) || isPartnerOnline
+                            ? 'bg-emerald-500'
+                            : 'bg-slate-500'
+                        }`}
+                      />
+                      <span className="truncate">
+                        {(partnerId && onlineUsers.has(partnerId)) || isPartnerOnline
+                          ? 'Online'
+                          : 'Offline'}
+                      </span>
+                    </>
+                  )}
                 </p>
               </div>
             </button>
           </div>
           
-          <div className="flex items-center gap-1 shrink-0">
-            {isSyncing && (
-              <div className="hidden sm:flex items-center gap-1.5 bg-blue-500/10 text-blue-400 text-xs px-2.5 py-1 rounded-full border border-blue-500/20 mr-1">
-                <Loader2 size={12} className="animate-spin" /> Syncing
-              </div>
-            )}
-
-            {connectionStatus === 'disconnected' && (
-              <button 
-                onClick={() => setReconnectTrigger(p => p + 1)}
-                className="min-h-9 text-xs bg-blue-600 hover:bg-blue-500 text-white px-2.5 py-1.5 rounded-lg transition-colors font-medium mr-1"
-              >
-                Reconnect
-              </button>
-            )}
+          <div className="flex items-center gap-0.5 sm:gap-1 shrink-0">
+            <button
+              onClick={() =>
+                router.push(
+                  isGroup ? `/group/${conversationId}/vault` : `/chat/${conversationId}/vault`
+                )
+              }
+              aria-label={isGroup ? 'Open group vault' : 'Open shared vault'}
+              title={isGroup ? 'Open Group Vault' : 'Open Shared Vault'}
+              className="min-h-9 min-w-9 sm:min-h-10 sm:min-w-10 flex items-center justify-center rounded-xl text-slate-300 hover:text-emerald-400 hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              <HardDrive size={18} />
+            </button>
 
             <button
               onClick={startVideoCall}
               disabled={isCallActive}
               aria-label={isGroup ? 'Start group video call' : `Video call ${partnerName}`}
               title={isCallActive ? 'Call in progress' : 'Start Video Call'}
-              className="min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+              className="min-h-9 min-w-9 sm:min-h-10 sm:min-w-10 flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <Video size={18} />
             </button>
@@ -1736,16 +1803,16 @@ export default function Chat({
               onClick={() => isGroup ? setShowGroupInfo(true) : setShowContactInfo(true)}
               aria-label={isGroup ? 'Group info' : 'Contact info'}
               title={isGroup ? 'Group Info' : 'Contact Info'}
-              className="min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors"
+              className="min-h-9 min-w-9 sm:min-h-10 sm:min-w-10 flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors"
             >
               <Info size={18} />
             </button>
 
             <button 
-              onClick={clearChat}
+              onClick={() => setConfirmClearOpen(true)}
               disabled={messages.length === 0}
               aria-label="Clear conversation"
-              className="min-h-10 min-w-10 flex items-center justify-center text-slate-400 hover:text-red-400 rounded-xl transition-colors disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[var(--bg-elevated)]"
+              className="min-h-9 min-w-9 sm:min-h-10 sm:min-w-10 flex items-center justify-center text-slate-400 hover:text-red-400 rounded-xl transition-colors disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[var(--bg-elevated)]"
               title="Clear Conversation"
             >
               <Trash2 size={17} />
@@ -1912,6 +1979,27 @@ export default function Chat({
           </>
         )}
       </div>
+
+      {/* Subtle non-shifting Offline/Sync Strip above Composer (only on sustained disconnect) */}
+      {(isNetworkOffline || isSustainedDisconnect) && (
+        <div className="bg-amber-950/40 border-t border-amber-500/25 px-3 sm:px-4 py-1.5 flex items-center justify-between gap-2 text-xs text-amber-200 shrink-0">
+          <span className="truncate">
+            {isNetworkOffline
+              ? 'You appear offline — messages will sync once back online.'
+              : 'Live sync paused — retrying in background.'}
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              setIsSustainedDisconnect(false)
+              setReconnectTrigger(p => p + 1)
+            }}
+            className="shrink-0 font-semibold text-amber-300 hover:text-white underline underline-offset-2"
+          >
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Input Area */}
       <div className="bg-[var(--bg-surface)] px-3 sm:px-4 py-2.5 sm:py-3 border-t border-[var(--border-subtle)] relative pb-safe">
@@ -2161,12 +2249,15 @@ export default function Chat({
           isVisible={showGroupInfo}
           autoReconnect={autoReconnect}
           onToggleAutoReconnect={toggleAutoReconnect}
+          onManualReconnect={() => setReconnectTrigger(p => p + 1)}
+          connectionStatus={connectionStatus}
         />
       )}
 
       {/* Contact Info Panel */}
       {showContactInfo && !isGroup && (
         <ContactInfo
+          conversationId={conversationId}
           partnerId={partnerId || ''}
           partnerName={partnerName}
           currentUser={currentUser}
@@ -2174,9 +2265,20 @@ export default function Chat({
           onStartCall={startVideoCall}
           autoReconnect={autoReconnect}
           onToggleAutoReconnect={toggleAutoReconnect}
+          onManualReconnect={() => setReconnectTrigger(p => p + 1)}
           connectionStatus={connectionStatus}
         />
       )}
+
+      <ConfirmModal
+        open={confirmClearOpen}
+        title="Clear conversation?"
+        description="This permanently deletes messages in this conversation and cannot be undone."
+        confirmLabel="Clear Chat"
+        loading={clearingChat}
+        onConfirm={executeClearChat}
+        onCancel={() => setConfirmClearOpen(false)}
+      />
     </div>
   )
 }

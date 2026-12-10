@@ -41,7 +41,7 @@ export default function TourOverview() {
           </div>
           <h5 className="text-sm font-semibold text-white mb-1 group-hover:text-emerald-300 transition-colors">Bring Your Own Storage (BYOS)</h5>
           <p className="text-xs text-[var(--text-secondary)] leading-relaxed">
-            Integrates AWS S3, Cloudflare R2, or Backblaze B2 buckets for unlimited storage and \$0 hosting egress. Client-direct proxy uploads bypass browser CORS issues with cryptographic fallback options.
+            Integrates AWS S3, Cloudflare R2, or Backblaze B2 buckets for unlimited storage and $0 hosting egress. Client-direct proxy uploads bypass browser CORS issues with cryptographic fallback options.
           </p>
         </div>
 

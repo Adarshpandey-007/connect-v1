@@ -2,8 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 import { createClient } from '@/lib/supabase/server';
-import { decryptSecret } from '@/lib/crypto/storage-encryption';
-import { createS3Client } from '@/lib/s3/client-factory';
+import { resolveS3ClientForProvider } from '@/lib/vault/access';
 
 export async function POST(req: NextRequest) {
   try {
@@ -50,35 +49,22 @@ export async function POST(req: NextRequest) {
     });
 
     if (file.storage_provider_id) {
-      // S3 BYOS File
-      const { data: provider, error: providerErr } = await supabase
-        .from('storage_providers')
-        .select('*')
-        .eq('id', file.storage_provider_id)
-        .single();
+      // S3 BYOS File (resolved with shared fallback for pre-migration group BYOS assets)
+      const resolved = await resolveS3ClientForProvider(supabase, file.storage_provider_id, {
+        allowSharedFallback: true,
+      });
 
-      if (providerErr || !provider) {
+      if (!resolved) {
         return NextResponse.json({ error: 'Linked storage provider not found' }, { status: 404 });
       }
 
-      const secretAccessKey = decryptSecret(
-        provider.secret_key_encrypted,
-        provider.iv
-      );
-
-      const s3Client = createS3Client({
-        providerType: provider.provider_type,
-        region: provider.region,
-        endpointUrl: provider.endpoint_url,
-        accessKeyId: provider.access_key_id,
-        secretAccessKey,
-      });
+      const { s3Client, bucketName } = resolved;
 
       // Encode filename safely in Content-Disposition header
       const encodedFilename = encodeURIComponent(file.file_name || file.file_url.split('/').pop() || 'download');
 
       const command = new GetObjectCommand({
-        Bucket: provider.bucket_name,
+        Bucket: bucketName,
         Key: file.file_url,
         ResponseContentDisposition: `attachment; filename*=UTF-8''${encodedFilename}`,
       });

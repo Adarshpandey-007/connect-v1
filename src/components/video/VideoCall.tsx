@@ -365,6 +365,7 @@ export default forwardRef<VideoCallHandle, VideoCallProps>(function VideoCall({ 
           }
         })
         .subscribe((status: string) => {
+          if (isChannelDisposed) return
           if (status === 'SUBSCRIBED') {
             setConnectionStatus('connected')
             setIsChannelReady(true)
@@ -376,24 +377,28 @@ export default forwardRef<VideoCallHandle, VideoCallProps>(function VideoCall({ 
             setConnectionStatus('disconnected')
             setIsChannelReady(false)
             
-            if (isInCall) {
+            if (isInCall && typeof navigator !== 'undefined' && !navigator.onLine) {
                toast.error('Signaling connection lost. Call may drop.')
             }
 
             if (autoReconnectRef.current && !retryTimeoutRef.current) {
               retryTimeoutRef.current = setTimeout(() => {
                 retryTimeoutRef.current = null
-                supabase.removeChannel(channel)
-                connectSignalingChannel()
-              }, 2000)
+                if (!isChannelDisposed) {
+                  supabase.removeChannel(channel)
+                  connectSignalingChannel()
+                }
+              }, 3000)
             }
           }
         })
     }
 
+    let isChannelDisposed = false
     connectSignalingChannel()
 
     return () => {
+      isChannelDisposed = true
       setIsChannelReady(false)
       if (retryTimeoutRef.current) clearTimeout(retryTimeoutRef.current)
       if (channel) supabase.removeChannel(channel)

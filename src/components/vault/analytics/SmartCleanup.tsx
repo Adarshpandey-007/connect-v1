@@ -4,6 +4,7 @@ import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import toast from 'react-hot-toast'
 import { Trash2, AlertTriangle, Files, Clock, HardDrive, Loader2, CheckSquare, Square, Check, RefreshCw } from 'lucide-react'
+import ConfirmModal from '@/components/ui/ConfirmModal'
 
 interface SmartCleanupProps {
   currentUser: { id: string; email: string }
@@ -21,6 +22,7 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
   const [staleFiles, setStaleFiles] = useState<any[]>([])
   const [largeFiles, setLargeFiles] = useState<any[]>([])
   const [selectedIds, setSelectedIds] = useState<Record<string, boolean>>({})
+  const [confirmPurgeOpen, setConfirmPurgeOpen] = useState(false)
 
   useEffect(() => {
     fetchCandidates()
@@ -110,12 +112,17 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
     toast.success('Selected duplicate replicas for quick cleanup!')
   }
 
-  const handleBatchDelete = async () => {
+  const handleBatchDelete = () => {
+    const idsToPurge = Object.keys(selectedIds).filter(id => selectedIds[id])
+    if (idsToPurge.length === 0) return
+    setConfirmPurgeOpen(true)
+  }
+
+  const executeBatchDelete = async () => {
     const idsToPurge = Object.keys(selectedIds).filter(id => selectedIds[id])
     if (idsToPurge.length === 0) return
 
-    if (!confirm(`Are you sure you want to permanently delete these ${idsToPurge.length} files?`)) return
-
+    setConfirmPurgeOpen(false)
     setPurging(true)
     const toastId = toast.loading(`Purging ${idsToPurge.length} files from Vault...`)
 
@@ -439,6 +446,16 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
           </>
         )}
       </div>
+
+      <ConfirmModal
+        open={confirmPurgeOpen}
+        title="Permanently delete selected files?"
+        description={`This will permanently purge ${getSelectedCount()} selected file(s) from your Vault storage.`}
+        confirmLabel="Purge Files"
+        loading={purging}
+        onConfirm={executeBatchDelete}
+        onCancel={() => setConfirmPurgeOpen(false)}
+      />
     </div>
   )
 }

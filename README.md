@@ -11,7 +11,8 @@ With the completion of the V4 release, I have transitioned the video calling to 
 ### 1. Real-Time Messaging Engine
 *   **Resilient WebSockets:** Powered by Supabase Realtime for instant chat delivery.
 *   **Polished UI Interactions:** Optimistic UI updates, active user presence states (online/offline), typing indicators, and read receipts.
-*   **Tab-Visibility Sync:** Uses `visibilitychange` listeners to automatically fetch missed messages and sync channels the moment a user pulls the app back from a mobile background state.
+*   **Real-Time Call & Notification Hub:** App-wide incoming call overlays across all routes (`call_invitations`), `NotificationBell` inbox (`notifications`), Call History (`call_sessions`), unified online presence, and desktop/sound/DND controls.
+*   **Tab-Visibility Sync & Stable Reconnect:** Uses `visibilitychange` listeners, stale-channel lifecycle guards, and exponential backoff to sync missed messages smoothly without UI header jitter.
 
 ### 2. Selective Forwarding Unit (SFU) Video Infrastructure
 *   **Scalable Conferencing:** Replaced the legacy WebRTC P2P Mesh Network with a LiveKit SFU integration. By offloading stream routing to an edge server, I reduced client CPU and bandwidth usage by up to 90%, allowing the system to scale to 50+ users per room.
@@ -21,7 +22,7 @@ With the completion of the V4 release, I have transitioned the video calling to 
 *   **Zero Quality Loss:** Bypasses image compression algorithms to preserve uncompressed raw files.
 *   **User Storage Autonomy:** I built support for custom S3-compatible storage endpoints (Cloudflare R2, AWS S3, Backblaze B2). Users can connect their own storage to bypass default limits, giving them unlimited capacity at zero egress cost to the platform host.
 *   **Storage Intelligence Dashboard:** Displays storage analytics (donut chart for media distribution) and includes a "Smart Clean-up" tool to identify duplicate or stale files.
-*   **Access Control:** Integrated role-based sharing permissions (Viewer, Contributor, Admin, Locked) for individual albums or files.
+*   **3-Tier Access Control:** Separates strictly private Personal Vaults (`/vault`), mutual 1-on-1 Chat Shared Vaults (`/chat/[id]/vault`), and collaborative Group Vaults (`/group/[id]/vault`) with queued bulk drag-and-drop uploads and server-side *Add from My Vault* copying.
 
 ### 4. Direct P2P File Sharing and Encrypted Caching
 *   **Direct P2P File Sharing:** Implemented WebRTC Data Channels for direct file transfers when both users are online, bypassing the cloud Vault entirely for infinite, zero-cost sharing.
@@ -134,6 +135,8 @@ Run the SQL migration scripts in your Supabase SQL Editor in the following order
 18. Run [18_supabase_v5_phase15_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/18_supabase_v5_phase15_migration.sql) (P2P direct transfer messaging type expansion).
 19. Run [19_admin_dashboard_setup.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/19_admin_dashboard_setup.sql) (Admin roles, visitor tracking, and `is_platform_admin()` helper).
 20. Run [20_fix_dm_conversation_creation.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/20_fix_dm_conversation_creation.sql) (Atomic DM room provisioning RPC and non-recursive participant check).
+21. Run [21_vault_three_tier_architecture.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/21_vault_three_tier_architecture.sql) (3-Tier Vault schema: private Personal, mutual DM Shared, Group Vaults, active-DM checks, and safe `vault_permissions` teardown).
+22. Run [22_realtime_calls_notifications_hardening.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/22_realtime_calls_notifications_hardening.sql) (Global call invitations, unified Realtime notification inbox/triggers, group invite tokens, referral signup helper, and role/audit hardening).
 
 ### 4. Running Locally
 Start the local Next.js development server:

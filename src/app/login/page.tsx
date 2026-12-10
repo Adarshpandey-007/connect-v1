@@ -1,14 +1,21 @@
 'use client'
 
-import { useState } from 'react'
+import { Suspense, useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { useRouter } from 'next/navigation'
+import { useRouter, useSearchParams } from 'next/navigation'
 import toast from 'react-hot-toast'
 import { Loader2, Lock, Info } from 'lucide-react'
 import PlatformTour from '@/components/login/PlatformTour'
 
-export default function LoginPage() {
-  const [isLogin, setIsLogin] = useState(true)
+function LoginFormContent() {
+  const searchParams = useSearchParams()
+  const initialMode = searchParams.get('mode') === 'signup' ? false : true
+  const refUser = searchParams.get('ref')?.trim() || ''
+  const nextRaw = searchParams.get('next') || ''
+  const safeNext =
+    nextRaw.startsWith('/') && !nextRaw.startsWith('//') ? nextRaw : '/'
+
+  const [isLogin, setIsLogin] = useState(initialMode)
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [username, setUsername] = useState('')
@@ -17,6 +24,29 @@ export default function LoginPage() {
   const [showTour, setShowTour] = useState(false)
   const router = useRouter()
   const supabase = createClient()
+
+  useEffect(() => {
+    if (searchParams.get('mode') === 'signup') {
+      setIsLogin(false)
+    }
+  }, [searchParams])
+
+  const applyReferralIfPresent = async () => {
+    if (!refUser || refUser === 'A friend') return
+    try {
+      const { data } = await supabase.rpc('connect_by_username', {
+        p_username: refUser,
+      })
+      const status = (data as any)?.status
+      if (status === 'sent') {
+        toast.success(`Connection request sent to @${refUser}!`)
+      } else if (status === 'accepted') {
+        toast.success(`Connected with @${refUser}!`)
+      }
+    } catch {
+      // Non-fatal
+    }
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -32,18 +62,19 @@ export default function LoginPage() {
         toast.error('Incorrect email or password')
         setLoading(false)
       } else {
+        await applyReferralIfPresent()
         toast.success('Access Granted')
-        router.push('/')
+        router.push(safeNext)
         router.refresh()
       }
     } else {
-      // Registration Flow
       const { data, error } = await supabase.auth.signUp({
         email,
         password,
         options: {
           data: {
-            username: username, // Saving the desired username to user metadata
+            username: username,
+            ref: refUser || undefined,
           },
         },
       })
@@ -53,10 +84,10 @@ export default function LoginPage() {
         toast.error(`Signup failed: ${error.message}`)
         setLoading(false)
       } else {
-        // If email confirmation is disabled in Supabase, data.session will exist immediately
         if (data?.session) {
+          await applyReferralIfPresent()
           toast.success('Account created successfully!')
-          router.push('/')
+          router.push(safeNext)
           router.refresh()
         } else {
           setEmailSent(true)
@@ -102,7 +133,11 @@ export default function LoginPage() {
           </div>
           <h1 className="text-2xl font-bold tracking-tight">Connect</h1>
           <p className="text-sm text-[var(--text-secondary)] text-center">
-            {isLogin ? 'Private, secure communication space.' : 'Create an account to join the network.'}
+            {refUser && refUser !== 'A friend'
+              ? `Connecting with @${refUser} after sign-in`
+              : isLogin
+                ? 'Private, secure communication space.'
+                : 'Create an account to join the network.'}
           </p>
         </div>
 
@@ -146,7 +181,7 @@ export default function LoginPage() {
               onChange={(e) => setPassword(e.target.value)}
               className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--bg-canvas)] px-4 py-3 text-base sm:text-sm placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500 transition-colors"
               placeholder={isLogin ? 'Enter your private passcode' : 'Create a secure password'}
-              autoComplete={isLogin ? "current-password" : "new-password"}
+              autoComplete={isLogin ? 'current-password' : 'new-password'}
               required
             />
           </div>
@@ -161,7 +196,7 @@ export default function LoginPage() {
         </form>
 
         <div className="mt-5 text-center text-sm text-[var(--text-secondary)]">
-          {isLogin ? "Don't have an account? " : "Already have an account? "}
+          {isLogin ? "Don't have an account? " : 'Already have an account? '}
           <button
             type="button"
             onClick={() => setIsLogin(!isLogin)}
@@ -185,5 +220,19 @@ export default function LoginPage() {
 
       {showTour && <PlatformTour onClose={() => setShowTour(false)} />}
     </main>
+  )
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense
+      fallback={
+        <main className="flex min-h-dvh items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+          <Loader2 className="animate-spin text-blue-500" size={32} />
+        </main>
+      }
+    >
+      <LoginFormContent />
+    </Suspense>
   )
 }

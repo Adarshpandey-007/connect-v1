@@ -1,8 +1,7 @@
-import { createClient } from '@/lib/supabase/server';
+import { createClient, createAdminClient } from '@/lib/supabase/server';
 import { NextRequest, NextResponse } from 'next/server';
 import { DeleteObjectCommand } from '@aws-sdk/client-s3';
-import { decryptSecret } from '@/lib/crypto/storage-encryption';
-import { createS3Client } from '@/lib/s3/client-factory';
+import { isValidUuid, resolveS3ClientForProvider } from '@/lib/vault/access';
 
 interface BatchDeleteBody {
   fileIds: string[];
@@ -20,82 +19,70 @@ export async function POST(request: NextRequest) {
     const body: BatchDeleteBody = await request.json();
     const { fileIds } = body;
 
-    if (!fileIds || fileIds.length === 0 || fileIds.length > 100) {
+    if (!Array.isArray(fileIds) || fileIds.length === 0 || fileIds.length > 100) {
       return NextResponse.json(
-        { error: 'fileIds must contain 1-100 entries' },
+        { error: 'fileIds must be an array containing 1-100 entries' },
         { status: 400 }
       );
     }
 
-    // 1. Fetch all target files (RLS will enforce visibility)
-    const { data: files, error: fetchError } = await supabase
-      .from('vault_files')
-      .select('id, file_url, size, vault_id, uploaded_by, storage_provider_id')
-      .in('id', fileIds);
-
-    if (fetchError || !files) {
-      console.error('[batch-delete] fetch files error:', fetchError);
-      return NextResponse.json({ error: 'Failed to fetch target files' }, { status: 500 });
+    const validIds = fileIds.filter((id) => isValidUuid(id));
+    if (validIds.length !== fileIds.length) {
+      return NextResponse.json({ error: 'All fileIds must be valid UUIDs' }, { status: 400 });
     }
 
+    // 1. Delete metadata rows FIRST under Postgres RLS (can_delete_vault_file).
+    // Only rows the caller is explicitly authorized to delete are removed & returned.
+    const { data: deletedFiles, error: dbDeleteError } = await supabase
+      .from('vault_files')
+      .delete()
+      .in('id', validIds)
+      .select('id, file_url, size, vault_id, storage_provider_id');
+
+    if (dbDeleteError) {
+      console.error('[batch-delete] DB delete error:', dbDeleteError);
+      return NextResponse.json({ error: 'Failed to delete target files' }, { status: 500 });
+    }
+
+    if (!deletedFiles || deletedFiles.length === 0) {
+      return NextResponse.json(
+        { error: 'Insufficient permissions or target files not found' },
+        { status: 403 }
+      );
+    }
+
+    const storageClient = createAdminClient() || supabase;
     let deletedCount = 0;
     let reclaimedBytes = 0;
     const errors: string[] = [];
 
-    for (const file of files) {
+    // 2. Clean up physical objects ONLY for database rows that were actually deleted
+    for (const file of deletedFiles) {
       try {
-        // 2. Delete from physical storage
         if (file.storage_provider_id) {
-          // Fetch provider credentials to delete from S3
-          const { data: provider, error: providerErr } = await supabase
-            .from('storage_providers')
-            .select('*')
-            .eq('id', file.storage_provider_id)
-            .single();
-
-          if (providerErr || !provider) {
+          const resolved = await resolveS3ClientForProvider(supabase, file.storage_provider_id, {
+            allowSharedFallback: true,
+          });
+          if (!resolved) {
             throw new Error(`S3 Storage provider ${file.storage_provider_id} not found or inaccessible`);
           }
 
-          const secretAccessKey = decryptSecret(
-            provider.secret_key_encrypted,
-            provider.iv
-          );
-
-          const s3Client = createS3Client({
-            providerType: provider.provider_type,
-            region: provider.region,
-            endpointUrl: provider.endpoint_url,
-            accessKeyId: provider.access_key_id,
-            secretAccessKey,
-          });
-
+          const { s3Client, bucketName } = resolved;
           await s3Client.send(
             new DeleteObjectCommand({
-              Bucket: provider.bucket_name,
-              Key: file.file_url, // Object key is stored in file_url for BYOS
+              Bucket: bucketName,
+              Key: file.file_url,
             })
           );
-
           s3Client.destroy();
         } else {
-          // Default Supabase Storage
-          const { error: storageError } = await supabase.storage
+          const { error: storageError } = await storageClient.storage
             .from('vault')
             .remove([file.file_url]);
 
           if (storageError) throw storageError;
         }
 
-        // 3. Delete from database
-        const { error: dbDeleteError } = await supabase
-          .from('vault_files')
-          .delete()
-          .eq('id', file.id);
-
-        if (dbDeleteError) throw dbDeleteError;
-
-        // 4. Record audit log entry (Zero-Trust framework)
         await supabase
           .from('audit_logs')
           .insert({
@@ -110,14 +97,14 @@ export async function POST(request: NextRequest) {
           });
 
         deletedCount++;
-        reclaimedBytes += Number(file.size);
+        reclaimedBytes += Number(file.size || 0);
       } catch (err: any) {
-        console.error(`[batch-delete] Failed to delete file ${file.id}:`, err);
-        errors.push(`Failed to delete ${file.file_url}: ${err.message || 'Unknown error'}`);
+        console.error(`[batch-delete] Storage cleanup failed for file ${file.id}:`, err);
+        errors.push(`Storage cleanup failed for ${file.file_url}: ${err.message || 'Unknown error'}`);
       }
     }
 
-    // 5. Refresh materialized view
+    // 3. Refresh materialized view
     try {
       await supabase.rpc('refresh_storage_stats');
     } catch (rpcErr) {

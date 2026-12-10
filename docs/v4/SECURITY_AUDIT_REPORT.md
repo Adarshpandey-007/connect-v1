@@ -108,3 +108,20 @@ To maintain our 100% compliance score, the engineering squad must adhere to the 
 2.  **Verify RLS on new tables:** Every single table created *must* execute `ALTER TABLE <name> ENABLE ROW LEVEL SECURITY;` immediately.
 3.  **Specify security_invoker on views:** Never build plain database views. Always declare `WITH (security_invoker = true)`.
 4.  **Protect service role keys:** The `SUPABASE_SERVICE_ROLE_KEY` bypasses RLS. Never reference it, expose it, or send it in browser modules.
+
+---
+
+## 6. Phase 18 Addendum: 3-Tier Vault & Endpoint Hardening
+
+Following migration [21_vault_three_tier_architecture.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/21_vault_three_tier_architecture.sql), Connect replaces legacy `vault_permissions` sharing with strict scope isolation (`personal`, `dm`, `group`) and resolves additional API/RLS vectors:
+* **Active Connection Enforcement:** `public.is_dm_member_active(uuid)` enforces `connections.status = 'accepted'` across [chat/[id]/page.tsx](file:///c:/Users/HP/Desktop/connect/src/app/chat/%5Bid%5D/page.tsx), [chat/[id]/vault/page.tsx](file:///c:/Users/HP/Desktop/connect/src/app/chat/%5Bid%5D/vault/page.tsx), and [get-token/route.ts](file:///c:/Users/HP/Desktop/connect/src/app/api/livekit/get-token/route.ts) (which also verifies `status = 'accepted'` for group tokens).
+* **DB-First Batch Deletion:** [batch-delete/route.ts](file:///c:/Users/HP/Desktop/connect/src/app/api/vault/batch-delete/route.ts) authorizes and deletes `vault_files` rows under RLS *before* removing physical storage objects, eliminating unauthorized storage wipes.
+* **Private Previews & Upload Hardening:** [preview/route.ts](file:///c:/Users/HP/Desktop/connect/src/app/api/vault/preview/route.ts) sends `Cache-Control: private, no-store, max-age=0`, `X-Content-Type-Options: nosniff`, and forces `Content-Disposition: attachment` for non-safe MIME types (`text/html`, `image/svg+xml`). [upload-proxy/route.ts](file:///c:/Users/HP/Desktop/connect/src/app/api/vault/upload-proxy/route.ts) enforces `connect-vault/${vaultId}/` object key prefixes and restricts BYOS routing to private `personal` vaults.
+
+---
+
+## 7. Phase 19 Addendum: Global Realtime, Roles & Invite Link Hardening
+
+Migration [22_realtime_calls_notifications_hardening.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/22_realtime_calls_notifications_hardening.sql) closes privilege-escalation and signaling gaps:
+* **Profile & Group Role Protection:** `trg_protect_profile_role` prevents authenticated users from modifying `profiles.role`; `gm_insert` + `trg_protect_group_member_role` block uninvited group joins and non-admin role self-escalation; `audit_logs_insert_own` rejects `user_id IS NULL` client inserts.
+* **Tokenized Group Invites & Redirect Safety:** [GroupInfo.tsx](file:///c:/Users/HP/Desktop/connect/src/components/group/GroupInfo.tsx) shares `groups.invite_code` tokens verified server-side by `accept_group_invite_link` on `/join/group/[id]`; [middleware.ts](file:///c:/Users/HP/Desktop/connect/src/lib/supabase/middleware.ts) and [login/page.tsx](file:///c:/Users/HP/Desktop/connect/src/app/login/page.tsx) restrict post-login `?next=` redirects to relative internal paths.

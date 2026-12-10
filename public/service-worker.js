@@ -1,11 +1,11 @@
-// Connect V4 Service Worker — Phase 13
+// Connect V4 Service Worker — Phase 19
 // Version must be bumped on every deployment to bust the old cache.
-const APP_VERSION = '4.15.0';
+const APP_VERSION = '4.16.0';
 const CACHE_NAME = `connect-v4-cache-${APP_VERSION}`;
 const URLS_TO_CACHE = [
   '/',
   '/login',
-  '/manifest.json',
+  '/manifest.webmanifest',
   '/icon.svg'
 ];
 
@@ -242,6 +242,49 @@ self.addEventListener('fetch', (event) => {
           }
         });
       })
+  );
+});
+
+self.addEventListener('push', (event) => {
+  if (!event.data) return;
+  let data = {};
+  try {
+    data = event.data.json();
+  } catch {
+    data = { title: 'Connect', body: event.data.text() };
+  }
+
+  const title = data.title || 'Connect';
+  const options = {
+    body: data.body || 'New activity on Connect',
+    icon: '/icon.svg',
+    badge: '/icon.svg',
+    tag: data.url || 'connect-notification',
+    data: { url: data.url || '/' },
+  };
+
+  event.waitUntil(self.registration.showNotification(title, options));
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  const targetUrl = (event.notification.data && event.notification.data.url) || '/';
+
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windowClients) => {
+      for (const client of windowClients) {
+        if ('focus' in client) {
+          client.focus();
+          if ('navigate' in client) {
+            return client.navigate(targetUrl);
+          }
+          return client;
+        }
+      }
+      if (self.clients.openWindow) {
+        return self.clients.openWindow(targetUrl);
+      }
+    })
   );
 });
 

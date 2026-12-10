@@ -1,8 +1,7 @@
-import { NextRequest, NextResponse } from 'next/server';
+import { NextRequest } from 'next/server';
 import { GetObjectCommand } from '@aws-sdk/client-s3';
 import { createClient } from '@/lib/supabase/server';
-import { decryptSecret } from '@/lib/crypto/storage-encryption';
-import { createS3Client } from '@/lib/s3/client-factory';
+import { isSafeInlineMime, isValidUuid, resolveS3ClientForProvider } from '@/lib/vault/access';
 
 export const maxDuration = 60; // 1 minute timeout
 
@@ -11,8 +10,8 @@ export async function GET(req: NextRequest) {
     const { searchParams } = new URL(req.url);
     const fileId = searchParams.get('fileId');
 
-    if (!fileId) {
-      return new Response('fileId is required', { status: 400 });
+    if (!isValidUuid(fileId)) {
+      return new Response('Valid fileId UUID is required', { status: 400 });
     }
 
     // ── 1. Verify user session ────────────────────────────────
@@ -35,44 +34,28 @@ export async function GET(req: NextRequest) {
       return new Response('File not found or inaccessible', { status: 404 });
     }
 
-    // Only allow previews for images (and potentially other browser-displayable files)
     const contentType = file.type || 'application/octet-stream';
 
     // ── 3. Fetch file content based on provider ────────────────
     let fileBuffer: Uint8Array;
 
     if (file.storage_provider_id) {
-      // S3 / BYOS Storage Path
-      const { data: provider, error: providerErr } = await supabase
-        .from('storage_providers')
-        .select('*')
-        .eq('id', file.storage_provider_id)
-        .single();
+      const resolved = await resolveS3ClientForProvider(supabase, file.storage_provider_id, {
+        allowSharedFallback: true,
+      });
 
-      if (providerErr || !provider) {
+      if (!resolved) {
         return new Response('Linked storage provider not found', { status: 404 });
       }
 
-      const secretAccessKey = decryptSecret(
-        provider.secret_key_encrypted,
-        provider.iv
-      );
-
-      const s3Client = createS3Client({
-        providerType: provider.provider_type,
-        region: provider.region,
-        endpointUrl: provider.endpoint_url,
-        accessKeyId: provider.access_key_id,
-        secretAccessKey,
-      });
-
+      const { s3Client, bucketName } = resolved;
       const command = new GetObjectCommand({
-        Bucket: provider.bucket_name,
+        Bucket: bucketName,
         Key: file.file_url,
       });
 
       const s3Response = await s3Client.send(command);
-      
+
       if (!s3Response.Body) {
         s3Client.destroy();
         return new Response('File body is empty', { status: 500 });
@@ -81,7 +64,6 @@ export async function GET(req: NextRequest) {
       fileBuffer = await s3Response.Body.transformToByteArray();
       s3Client.destroy();
     } else {
-      // Supabase Storage Path
       const { data, error: downloadError } = await supabase.storage
         .from('vault')
         .download(file.file_url);
@@ -94,14 +76,20 @@ export async function GET(req: NextRequest) {
       fileBuffer = new Uint8Array(arrayBuffer);
     }
 
-    // ── 4. Return response with correct content-type & caching ──
-    return new Response(Buffer.from(fileBuffer), {
-      headers: {
-        'Content-Type': contentType,
-        'Content-Length': fileBuffer.length.toString(),
-        'Cache-Control': 'public, max-age=3600, stale-while-revalidate=600',
-      },
-    });
+    // ── 4. Return response with strict private caching & XSS protection ──
+    const safeName = encodeURIComponent(file.file_name || file.file_url.split('/').pop() || 'file');
+    const headers: Record<string, string> = {
+      'Content-Type': contentType,
+      'Content-Length': fileBuffer.length.toString(),
+      'Cache-Control': 'private, no-store, max-age=0',
+      'X-Content-Type-Options': 'nosniff',
+    };
+
+    if (!isSafeInlineMime(contentType)) {
+      headers['Content-Disposition'] = `attachment; filename*=UTF-8''${safeName}`;
+    }
+
+    return new Response(Buffer.from(fileBuffer), { headers });
 
   } catch (error: any) {
     console.error('[preview-route] Error generating file preview:', error);

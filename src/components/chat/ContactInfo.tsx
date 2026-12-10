@@ -2,10 +2,11 @@
 
 import { useState, useEffect } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { X, Video, Lock, Loader2, HardDrive, Eye, Edit2, Users, Mail, RefreshCw } from 'lucide-react'
+import { X, Video, Lock, Loader2, HardDrive, Users, Mail, RefreshCw, Plus } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 
 export default function ContactInfo({
+  conversationId,
   partnerId,
   partnerName,
   currentUser,
@@ -13,8 +14,10 @@ export default function ContactInfo({
   onStartCall,
   autoReconnect = false,
   onToggleAutoReconnect,
+  onManualReconnect,
   connectionStatus = 'connected',
 }: {
+  conversationId: string
   partnerId: string
   partnerName: string
   currentUser: { id: string; email: string }
@@ -22,13 +25,13 @@ export default function ContactInfo({
   onStartCall?: () => void
   autoReconnect?: boolean
   onToggleAutoReconnect?: () => void
+  onManualReconnect?: () => void
   connectionStatus?: string
 }) {
   const [profile, setProfile] = useState<any>(null)
   const [commonGroups, setCommonGroups] = useState<any[]>([])
-  const [vaultFiles, setVaultFiles] = useState<any[]>([])
+  const [sharedVaultId, setSharedVaultId] = useState<string | null>(null)
   const [vaultFileCount, setVaultFileCount] = useState(0)
-  const [accessLevel, setAccessLevel] = useState<'none' | 'viewer' | 'contributor' | 'admin'>('none')
   const [loading, setLoading] = useState(true)
 
   const supabase = createClient()
@@ -36,7 +39,7 @@ export default function ContactInfo({
 
   useEffect(() => {
     fetchContactData()
-  }, [partnerId])
+  }, [partnerId, conversationId])
 
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
@@ -61,7 +64,7 @@ export default function ContactInfo({
       .eq('status', 'accepted')
 
     if (myGroups && myGroups.length > 0) {
-      const myGroupIds = myGroups.map(g => g.group_id)
+      const myGroupIds = myGroups.map((g) => g.group_id)
       const { data: shared } = await supabase
         .from('group_members')
         .select('groups(id, name, avatar_url)')
@@ -74,41 +77,32 @@ export default function ContactInfo({
       }
     }
 
-    const { data: vaultData } = await supabase
+    // Check if mutual DM Shared Vault already exists for this conversation
+    const { data: dmVault } = await supabase
       .from('vaults')
       .select('id')
-      .eq('owner_id', partnerId)
-      .eq('type', 'personal')
-      .single()
+      .eq('conversation_id', conversationId)
+      .eq('type', 'dm')
+      .maybeSingle()
 
-    if (vaultData) {
-      const { data: perm } = await supabase
-        .from('vault_permissions')
-        .select('access_level')
-        .eq('vault_id', vaultData.id)
-        .eq('user_id', currentUser.id)
-        .single()
+    if (dmVault) {
+      setSharedVaultId(dmVault.id)
+      const { count } = await supabase
+        .from('vault_files')
+        .select('id', { count: 'exact', head: true })
+        .eq('vault_id', dmVault.id)
 
-      if (perm) {
-        setAccessLevel(perm.access_level as any)
-
-        const { data: files, count } = await supabase
-          .from('vault_files')
-          .select('*', { count: 'exact' })
-          .eq('vault_id', vaultData.id)
-          .order('created_at', { ascending: false })
-          .limit(4)
-
-        if (files) setVaultFiles(files)
-        if (count !== null) setVaultFileCount(count)
-      }
+      if (count !== null) setVaultFileCount(count)
+    } else {
+      setSharedVaultId(null)
+      setVaultFileCount(0)
     }
 
     setLoading(false)
   }
 
-  const navigateToVault = () => {
-    router.push(`/user/${partnerId}/vault`)
+  const navigateToSharedVault = () => {
+    router.push(`/chat/${conversationId}/vault`)
   }
 
   return (
@@ -179,60 +173,46 @@ export default function ContactInfo({
                   </button>
                 )}
                 <button
-                  onClick={() => accessLevel !== 'none' && navigateToVault()}
-                  disabled={accessLevel === 'none'}
-                  className={`min-h-11 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border text-sm font-medium transition-colors ${
-                    accessLevel !== 'none'
-                      ? 'border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-[var(--text-primary)]'
-                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)]/40 text-slate-500 cursor-not-allowed'
-                  } ${!onStartCall ? 'col-span-2' : ''}`}
+                  onClick={navigateToSharedVault}
+                  className={`min-h-11 flex items-center justify-center gap-2 px-3 py-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] text-sm font-medium text-[var(--text-primary)] transition-colors ${!onStartCall ? 'col-span-2' : ''}`}
                 >
-                  {accessLevel !== 'none' ? (
-                    <HardDrive size={16} className="text-emerald-400 shrink-0" />
-                  ) : (
-                    <Lock size={16} className="text-slate-500 shrink-0" />
-                  )}
-                  <span>{accessLevel !== 'none' ? 'Open Vault' : 'Vault Locked'}</span>
+                  <HardDrive size={16} className="text-emerald-400 shrink-0" />
+                  <span>Shared Vault</span>
                 </button>
               </div>
             </div>
 
-            {/* Shared Vault Summary */}
+            {/* Mutual Chat Shared Vault */}
             <div className="px-5 py-4 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-[var(--text-muted)]">
-                  Shared Vault Access
+                  Mutual Shared Vault
                 </span>
-                {accessLevel !== 'none' && (
-                  <span className="inline-flex items-center gap-1 text-xs font-medium px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-slate-300 capitalize">
-                    {accessLevel === 'viewer' ? <Eye size={12} className="text-emerald-400" /> : <Edit2 size={12} className="text-blue-400" />}
-                    {accessLevel}
-                  </span>
-                )}
+                <span className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-emerald-300">
+                  {sharedVaultId ? 'Active' : 'Ready'}
+                </span>
               </div>
 
-              {accessLevel === 'none' ? (
-                <p className="text-sm text-[var(--text-secondary)]">
-                  {partnerName} hasn&apos;t shared personal vault access with you.
-                </p>
-              ) : (
-                <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
-                  <div className="min-w-0">
-                    <p className="text-sm font-medium text-[var(--text-primary)]">
-                      {vaultFileCount} {vaultFileCount === 1 ? 'file' : 'files'} shared
-                    </p>
-                    <p className="text-xs text-[var(--text-secondary)] truncate">
-                      {vaultFiles.length > 0 ? 'Uncompressed media & documents' : 'Vault is currently empty'}
-                    </p>
-                  </div>
-                  <button
-                    onClick={navigateToVault}
-                    className="min-h-9 shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors"
-                  >
-                    Browse
-                  </button>
+              <div className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-medium text-[var(--text-primary)]">
+                    {sharedVaultId
+                      ? `${vaultFileCount} ${vaultFileCount === 1 ? 'file' : 'files'} shared`
+                      : 'Create Shared Space'}
+                  </p>
+                  <p className="text-xs text-[var(--text-secondary)] truncate">
+                    {sharedVaultId
+                      ? 'Both of you can upload & view uncompressed media'
+                      : `Open a shared vault just for you and ${partnerName}`}
+                  </p>
                 </div>
-              )}
+                <button
+                  onClick={navigateToSharedVault}
+                  className="min-h-9 shrink-0 px-3 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium transition-colors flex items-center gap-1"
+                >
+                  {sharedVaultId ? 'Open' : <><Plus size={14} /> Open</>}
+                </button>
+              </div>
             </div>
 
             {/* Connection & Privacy */}
@@ -242,26 +222,37 @@ export default function ContactInfo({
               </span>
 
               {onToggleAutoReconnect && (
-                <label className="flex items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 cursor-pointer">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <RefreshCw size={16} className="text-slate-400 shrink-0" />
-                    <div className="min-w-0">
-                      <p className="text-sm font-medium text-[var(--text-primary)]">Auto-Reconnect</p>
-                      <p className="text-xs text-[var(--text-secondary)] truncate">
-                        Status: <span className="capitalize">{connectionStatus}</span>
-                      </p>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3 space-y-2.5">
+                  <label className="flex items-center justify-between gap-3 cursor-pointer">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <RefreshCw size={16} className="text-slate-400 shrink-0" />
+                      <div className="min-w-0">
+                        <p className="text-sm font-medium text-[var(--text-primary)]">Auto-Reconnect</p>
+                        <p className="text-xs text-[var(--text-secondary)] truncate">
+                          Sync: <span className="capitalize">{connectionStatus}</span>
+                        </p>
+                      </div>
                     </div>
-                  </div>
-                  <div className="relative inline-flex items-center shrink-0">
-                    <input
-                      type="checkbox"
-                      checked={autoReconnect}
-                      onChange={onToggleAutoReconnect}
-                      className="sr-only peer"
-                    />
-                    <div className="w-10 h-6 bg-slate-700 rounded-full peer peer-checked:bg-blue-600 transition-colors after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[18px] after:w-[18px] after:transition-transform peer-checked:after:translate-x-4" />
-                  </div>
-                </label>
+                    <div className="relative inline-flex items-center shrink-0">
+                      <input
+                        type="checkbox"
+                        checked={autoReconnect}
+                        onChange={onToggleAutoReconnect}
+                        className="sr-only peer"
+                      />
+                      <div className="w-10 h-6 bg-slate-700 rounded-full peer peer-checked:bg-blue-600 transition-colors after:content-[''] after:absolute after:top-[3px] after:left-[3px] after:bg-white after:rounded-full after:h-[18px] after:w-[18px] after:transition-transform peer-checked:after:translate-x-4" />
+                    </div>
+                  </label>
+                  {onManualReconnect && (
+                    <button
+                      type="button"
+                      onClick={onManualReconnect}
+                      className="w-full min-h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:bg-[var(--bg-elevated)] text-xs font-medium text-slate-200 flex items-center justify-center gap-1.5 transition-colors"
+                    >
+                      <RefreshCw size={13} /> Refresh Live Sync
+                    </button>
+                  )}
+                </div>
               )}
 
               <div className="flex items-start gap-2.5 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3">
@@ -269,7 +260,7 @@ export default function ContactInfo({
                 <div className="min-w-0">
                   <p className="text-sm font-medium text-[var(--text-primary)]">Transport &amp; Media Isolation</p>
                   <p className="text-xs text-[var(--text-secondary)] mt-0.5">
-                    Room access is isolated via PostgreSQL Row-Level Security and authenticated LiveKit tokens.
+                    Chat, video rooms, and this shared vault are isolated via PostgreSQL Row-Level Security and active connection verification.
                   </p>
                 </div>
               </div>
@@ -283,7 +274,7 @@ export default function ContactInfo({
                   <span>{commonGroups.length} {commonGroups.length === 1 ? 'Group' : 'Groups'} in Common</span>
                 </div>
                 <div className="space-y-1.5">
-                  {commonGroups.map(group => (
+                  {commonGroups.map((group) => (
                     <button
                       key={group.id}
                       onClick={() => router.push(`/group/${group.id}`)}

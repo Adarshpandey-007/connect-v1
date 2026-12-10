@@ -31,22 +31,37 @@ export async function updateSession(request: NextRequest) {
     data: { user },
   } = await supabase.auth.getUser()
 
-  // Protect all routes except /login. Redirect unauthenticated users to /login.
+  // Protect all routes except /login, /join, and /auth. Redirect unauthenticated users to /login with ?next= preserved.
   if (
     !user &&
     !request.nextUrl.pathname.startsWith('/login') &&
+    !request.nextUrl.pathname.startsWith('/join') &&
     !request.nextUrl.pathname.startsWith('/auth')
   ) {
     const url = request.nextUrl.clone()
+    const nextPath = request.nextUrl.pathname + request.nextUrl.search
     url.pathname = '/login'
+    url.search = ''
+    if (nextPath && nextPath !== '/') {
+      url.searchParams.set('next', nextPath)
+    }
     return NextResponse.redirect(url)
   }
 
-  // Redirect authenticated users trying to access /login to the home page (dashboard)
+  // Redirect authenticated users trying to access /login to ?next= (safe relative path) or dashboard
   if (user && request.nextUrl.pathname.startsWith('/login')) {
-      const url = request.nextUrl.clone()
-      url.pathname = '/'
-      return NextResponse.redirect(url)
+    const nextParam = request.nextUrl.searchParams.get('next')
+    const url = request.nextUrl.clone()
+    url.search = ''
+    url.pathname =
+      nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//')
+        ? nextParam.split('?')[0]
+        : '/'
+    if (nextParam && nextParam.includes('?')) {
+      const qs = nextParam.split('?').slice(1).join('?')
+      url.search = `?${qs}`
+    }
+    return NextResponse.redirect(url)
   }
 
   return supabaseResponse

@@ -64,6 +64,23 @@ Connect V4 targets professional engineering teams, enterprises, and power users.
 * **P2P Direct Transfer:** When dragging a file into Chat for a recipient who is currently online, a subtle violet lightning bolt icon (`<Zap size={14} />`) appears next to the progress bar with a tooltip: *"Direct Peer-to-Peer Transfer (Zero Cost)"*.
 * **Storage Fallback:** If their Cloudflare keys rotate/fail, and a 1GB file falls back to Supabase, the Vault UI displays an amber warning badge on the file card: *"⚠️ Uploaded via Fallback"*.
 
+### 2.5 The 3-Tier Vault Flow (Personal, Shared Chat & Group)
+
+**Goal:** Keep private media strictly isolated while making shared collaboration effortless directly inside chats and groups.
+
+1. **Personal Vault (`/vault`):** Strictly private (`type = 'personal'`) with owner BYOS support. Legacy whole-vault sharing is retired.
+2. **Chat Shared Vault (`/chat/[id]/vault`):** Opened straight from the DM Chat header or `ContactInfo`. Both accepted participants share one mutual space (`type = 'dm'`) and can upload directly or delete their own contributions.
+3. **Group Vault (`/group/[id]/vault`):** Accessible to all accepted group members (`type = 'group'`), lazily initialized by any member.
+4. **Bulk Drag & Drop + Add from My Vault:** Users can drag and drop batches of files anywhere on the Vault grid (processed cleanly in a 3-concurrent queue with per-file progress, cancel, and retry) or click **Add from My Vault** inside shared DM/Group vaults to safely server-copy items from their Personal Vault without exposing personal storage keys.
+
+### 2.6 Global Call Signaling, Notification Hub & Alerts
+
+**Goal:** Deliver real-time call alerts, unread badges, and action popups anywhere inside the app—including the Home dashboard, Vault, and Settings.
+
+1. **Global Floating Incoming Call Overlay:** Triggered via `call_invitations` + Realtime anywhere in Connect (`GlobalRealtimeProvider`), offering **Decline**, **Accept Audio**, or **Accept Video**, ringtone + Web Audio fallback + vibration, and a 35s missed-call timeout.
+2. **Notification Bell & Call History:** Header `NotificationBell` drawer groups real-time message, connection request, group invite, and missed-call alerts with `DND` and `Mark all read`; `DashboardUI` surfaces per-card unread badges and a dedicated **Call History** feed.
+3. **Custom Confirmation Modals:** Blocking browser `confirm()` prompts are eliminated across Dashboard, Chat, Vault, Settings, and Smart Cleanup in favor of Obsidian `ConfirmModal` dialogs.
+
 ---
 
 ## 3. Design Tokens (Tailwind)
@@ -85,7 +102,8 @@ Connect V4 targets professional engineering teams, enterprises, and power users.
   * Destructive: Rose/Red `text-red-400`
 
 ### Interactive Elements
-* **Controls & Touch Targets:** Minimum `40–44px` hit areas (`min-h-10` / `min-h-11`), crisp border/background color transitions (avoiding scale jumps or decorative neon glows).
+* **Controls & Touch Targets:** Minimum `40–44px` hit areas (`min-h-10` / `min-h-11`, compacting smoothly to `36px` inside dense mobile/in-call headers), crisp border/background color transitions (avoiding scale jumps or decorative neon glows).
+* **Stable Header & Sync Feedback:** Chat headers keep fixed action geometry (manual **Refresh Live Sync** lives inside `ContactInfo` / `GroupInfo`), display real partner presence, and surface a slim non-shifting status bar above the composer only during sustained disconnects.
 * **Viewport & Safe Areas:** Root pages use `h-dvh` / `min-h-dvh` with `viewportFit: "cover"` and `.pb-safe` (`env(safe-area-inset-bottom)`).
 * **Video Call & Chat Split:** Idle video call controls live inside the Chat header to eliminate persistent idle banners; active calls occupy a contained `38dvh` top split on mobile or side pane on desktop.
 
