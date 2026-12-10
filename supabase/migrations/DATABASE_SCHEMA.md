@@ -96,6 +96,12 @@ All SQL scripts must be executed in order. Executing them out of sequence will r
   * Configures Row-Level Security (RLS) to restrict visitor log access solely to authenticated platform admins.
   * Registers a SECURITY DEFINER helper function `public.is_platform_admin()` with restricted execution path locks.
 
+### [20_fix_dm_conversation_creation.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/20_fix_dm_conversation_creation.sql) — DM Conversation Creation RPC Fix
+* **Purpose**: Fixes 403 Forbidden errors when creating 1-on-1 DM rooms under hardened `conversation_participants` RLS (`auth.uid() = user_id`).
+* **Scope**:
+  * Registers `public.is_conversation_participant(uuid)` (`SECURITY DEFINER`, `search_path = public`) and updates the `conversation_participants` SELECT policy to avoid recursive lookups.
+  * Registers `public.get_or_create_dm_conversation(uuid)` (`SECURITY DEFINER`, `search_path = public`) to verify an accepted connection and atomically return or provision the DM room and both participant rows.
+
 ---
 
 

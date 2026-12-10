@@ -283,18 +283,13 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
       return
     }
 
-    // 2. Create a conversation room
-    const convId = crypto.randomUUID()
-    const { error: convErr } = await supabase
-      .from('conversations')
-      .insert({ id: convId })
+    // 2. Provision or retrieve the 1-on-1 conversation room via hardened RPC
+    const { error: convErr } = await supabase.rpc('get_or_create_dm_conversation', {
+      target_user_id: friendId,
+    })
 
-    if (!convErr) {
-      // 3. Add both participants
-      await supabase.from('conversation_participants').insert([
-        { conversation_id: convId, user_id: currentUser.id },
-        { conversation_id: convId, user_id: friendId }
-      ])
+    if (convErr) {
+      console.error('Failed to create DM conversation:', convErr)
     }
 
     toast.success('Connection accepted!')
@@ -320,6 +315,28 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
     const { error } = await supabase.from('connections').delete().eq('id', connectionId)
     if (error) toast.error('Failed to remove connection')
     else { toast.success('Connection removed'); fetchConnections(); }
+  }
+
+  const openDirectChat = async (friendId: string) => {
+    const toastId = toast.loading('Opening chat...');
+    try {
+      const { data: sharedConvId, error: convError } = await supabase.rpc(
+        'get_or_create_dm_conversation',
+        { target_user_id: friendId }
+      );
+
+      if (convError || !sharedConvId) {
+        console.error('Failed to open DM conversation:', convError);
+        toast.error('Could not open chat room', { id: toastId });
+        return;
+      }
+
+      toast.dismiss(toastId);
+      router.push(`/chat/${sharedConvId}`);
+    } catch (err) {
+      console.error(err);
+      toast.error('Failed to open chat.', { id: toastId });
+    }
   }
 
   const handleLogout = async () => {
@@ -585,63 +602,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                       <div 
                         key={conn.id} 
                         className="flex items-center gap-4 rounded-xl border border-gray-800 bg-[#161b22] p-4 cursor-pointer hover:border-gray-600 transition" 
-                        onClick={async () => {
-                          const toastId = toast.loading('Opening chat...');
-                          try {
-                            // Look up the conversation_id for this connection
-                            const { data: myConvsData } = await supabase
-                              .from('conversation_participants')
-                              .select('conversation_id')
-                              .eq('user_id', currentUser.id)
-                              
-                            let sharedConvId = null;
-
-                            if (myConvsData && myConvsData.length > 0) {
-                              const myConvs = myConvsData.map(d => d.conversation_id)
-                              const { data: shared } = await supabase
-                                .from('conversation_participants')
-                                .select('conversation_id')
-                                .eq('user_id', conn.friendId)
-                                .in('conversation_id', myConvs)
-                                .limit(1)
-                                .maybeSingle()
-                                
-                              if (shared) {
-                                sharedConvId = shared.conversation_id;
-                              }
-                            }
-
-                            // Fallback: If no shared conversation exists (legacy connection), create it!
-                            if (!sharedConvId) {
-                                // Generate a new UUID locally so we don't need to ask Supabase to bypass SELECT RLS
-                                const newConvId = crypto.randomUUID();
-                                
-                                const { error: newConvError } = await supabase
-                                  .from('conversations')
-                                  .insert({ id: newConvId })
-                                  
-                                if (!newConvError) {
-                                  sharedConvId = newConvId;
-                                  await supabase.from('conversation_participants').insert([
-                                    { conversation_id: sharedConvId, user_id: currentUser.id },
-                                    { conversation_id: sharedConvId, user_id: conn.friendId }
-                                  ])
-                                } else {
-                                  console.error('Failed to create fallback conversation', newConvError)
-                              }
-                            }
-
-                            if (sharedConvId) {
-                              toast.dismiss(toastId);
-                              router.push(`/chat/${sharedConvId}`);
-                            } else {
-                              toast.error('Could not open chat room', { id: toastId });
-                            }
-                          } catch (err) {
-                            console.error(err);
-                            toast.error('Failed to open chat.', { id: toastId });
-                          }
-                        }}
+                        onClick={() => openDirectChat(conn.friendId)}
                       >
                         <div className="relative">
                           <div className="h-12 w-12 rounded-full overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400 shrink-0 border border-gray-700">
