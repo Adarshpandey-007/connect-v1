@@ -1,7 +1,7 @@
 # Connect V4: UI / UX & User Flow Architecture
 
 > **Focus:** Premium Engineering Aesthetic, Zero-Distraction, Fluid Animations  
-> **Last Updated:** 2026-05-22
+> **Last Updated:** 2026-12-10
 
 ---
 
@@ -73,17 +73,26 @@ Connect V4 targets professional engineering teams, enterprises, and power users.
 * **Headings:** Bold, tight tracking (`tracking-tight`)
 * **Data Numbers:** Monospace (`font-mono`) for exact byte sizes and progress percentages to prevent UI jitter when numbers tick up.
 
-### Color Palette (V4 Enterprise Dark)
-* **Background Canvas:** `bg-[#0d1117]` (Deep GitHub Dark)
-* **Card Surface:** `bg-[#161b22]` (Elevated Surface)
-* **Borders/Dividers:** `border-gray-800`
+### Color Palette (V4 Obsidian & Graphite)
+* **Background Canvas:** `var(--bg-canvas)` (`#0b0f17`)
+* **Card Surface:** `var(--bg-surface)` (`#121824`)
+* **Elevated / Interactive Surface:** `var(--bg-elevated)` (`#192130`)
+* **Borders/Dividers:** `var(--border-subtle)` (`#232c3d`) and `var(--border-strong)` (`#323e54`)
 * **Primary Accents:** 
   * Success/P2P: Emerald `text-emerald-400`
-  * Default Storage: Blue `text-blue-500`
-  * Action/Warning: Amber `text-amber-500`
-  * Destructive: Rose `text-rose-500`
+  * Primary Action: Blue `bg-blue-600` / `text-blue-400`
+  * Action/Warning: Amber `text-amber-400`
+  * Destructive: Rose/Red `text-red-400`
 
 ### Interactive Elements
-* **Buttons:** `hover:scale-105 active:scale-95 transition-transform duration-200`
-* **Modals:** Entry animation: `animate-in fade-in zoom-in-95 duration-200`
-* **Glassmorphism:** `bg-black/60 backdrop-blur-md` for floating menus and tooltips.
+* **Controls & Touch Targets:** Minimum `40–44px` hit areas (`min-h-10` / `min-h-11`), crisp border/background color transitions (avoiding scale jumps or decorative neon glows).
+* **Viewport & Safe Areas:** Root pages use `h-dvh` / `min-h-dvh` with `viewportFit: "cover"` and `.pb-safe` (`env(safe-area-inset-bottom)`).
+* **Video Call & Chat Split:** Idle video call controls live inside the Chat header to eliminate persistent idle banners; active calls occupy a contained `38dvh` top split on mobile or side pane on desktop.
+
+---
+
+## 4. Modern Web Platform Standards
+* **Viewport Color Scheme & Fonts:** Root layout metadata (`src/app/layout.tsx`) and `:root` (`src/app/globals.css`) enforce `colorScheme: "dark"` / `color-scheme: dark` alongside `Geist Sans` typography and standard `.custom-scrollbar` / `.scrollbar-none` rules with `@supports not` fallbacks.
+* **Declarative Auto-Sizing Composer:** The chat `<textarea>` uses CSS `field-sizing: content` (`[field-sizing:content]`) with `max-h-[120px]` and gates the imperative `scrollHeight` fallback behind `CSS.supports?.('field-sizing', 'content')`.
+* **IME-Safe Keyboard Submission:** Chat `Enter`-to-send checks `e.nativeEvent.isComposing || e.keyCode === 229` before submitting so CJK/IME character confirmation never triggers premature sends.
+* **Accessible Form & Table Semantics:** Inputs use explicit `<label htmlFor=...>` associations (including `sr-only` labels for icon-adjacent inputs) and semantic `autoComplete` tokens (`new-password`, `current-password`), while Admin traffic tables provide keyboard-scrollable `tabIndex={0}` `role="region"` containers.

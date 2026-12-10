@@ -345,137 +345,151 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
   }
 
   return (
-    <div className="flex h-full w-full flex-col bg-[#0d1117] text-gray-200">
-      <header className="flex items-center justify-between border-b border-gray-800 bg-[#161b22] px-6 py-4">
-        <h1 className="text-xl font-bold text-white flex items-center gap-2">
-          <Users className="text-blue-500" />
+    <div className="flex h-full w-full flex-col bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <header className="flex items-center justify-between gap-3 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-4 sm:px-6 py-3 shrink-0">
+        <h1 className="text-lg sm:text-xl font-bold text-[var(--text-primary)] flex items-center gap-2 shrink-0">
+          <Users className="text-blue-500" size={22} />
           Connect
         </h1>
-        <div className="flex items-center gap-4">
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0">
           {isAdmin && (
             <button
               onClick={() => router.push('/admin')}
-              className="flex items-center gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-400 hover:bg-amber-500/20 hover:text-amber-300 transition-all"
+              className="md:hidden min-h-10 flex items-center gap-1.5 rounded-xl border border-amber-500/30 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-400 hover:bg-amber-500/20 transition-colors shrink-0"
               title="Admin Panel"
             >
               <Shield size={14} />
               Admin
             </button>
           )}
-          <span className="text-sm text-gray-400 hidden sm:inline">{currentUser.email}</span>
-          <button onClick={() => router.push('/settings')} className="text-gray-400 hover:text-white transition" title="Settings">
+          <span className="text-sm text-[var(--text-secondary)] hidden sm:inline truncate max-w-[200px] lg:max-w-xs">
+            {currentUser.email}
+          </span>
+          <button
+            onClick={() => router.push('/settings')}
+            aria-label="Settings"
+            className="min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
+            title="Settings"
+          >
             <Settings size={20} />
           </button>
-          <button onClick={handleLogout} className="text-gray-400 hover:text-white transition" title="Log Out">
+          <button
+            onClick={handleLogout}
+            aria-label="Log out"
+            className="min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors shrink-0"
+            title="Log Out"
+          >
             <LogOut size={20} />
           </button>
         </div>
       </header>
 
-      <div className="flex flex-1 overflow-hidden relative">
+      <div className="flex flex-1 min-h-0 overflow-hidden relative">
         {/* Sidebar Nav (Desktop) */}
-        <div className="hidden md:flex w-64 border-r border-gray-800 bg-[#161b22] p-4 flex-col gap-2">
+        <nav aria-label="Primary navigation" className="hidden md:flex w-64 shrink-0 overflow-y-auto custom-scrollbar border-r border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 flex-col gap-1.5">
           <button
             onClick={() => setActiveTab('connections')}
-            className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${activeTab === 'connections' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
+            className={`min-h-11 flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${activeTab === 'connections' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-[var(--bg-elevated)] hover:text-slate-100'}`}
           >
             <MessageSquare size={18} /> My Connections
           </button>
           <button
             onClick={() => setActiveTab('groups')}
-            className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${activeTab === 'groups' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
+            className={`min-h-11 flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${activeTab === 'groups' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-[var(--bg-elevated)] hover:text-slate-100'}`}
           >
             <Users size={18} /> My Groups
           </button>
           <button
             onClick={() => router.push('/vault')}
-            className="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium text-gray-400 hover:bg-gray-800 hover:text-gray-200 transition-colors"
+            className="min-h-11 flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-400 hover:bg-[var(--bg-elevated)] hover:text-slate-100 transition-colors"
           >
             <HardDrive size={18} /> My Vault
           </button>
           <button
             onClick={() => setActiveTab('pending')}
-            className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${activeTab === 'pending' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
+            className={`min-h-11 flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${activeTab === 'pending' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-[var(--bg-elevated)] hover:text-slate-100'}`}
           >
             <Clock size={18} /> Pending Requests
             {(pendingRequests.length + pendingGroupInvites.length) > 0 && (
-              <span className="ml-auto rounded-full bg-blue-500 px-2 py-0.5 text-xs text-white">{pendingRequests.length + pendingGroupInvites.length}</span>
+              <span className="ml-auto rounded-full bg-blue-500 px-2 py-0.5 text-xs text-white font-semibold">{pendingRequests.length + pendingGroupInvites.length}</span>
             )}
           </button>
           <button
             onClick={() => setActiveTab('search')}
-            className={`flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors ${activeTab === 'search' ? 'bg-blue-600 text-white' : 'text-gray-400 hover:bg-gray-800 hover:text-gray-200'}`}
+            className={`min-h-11 flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium transition-colors ${activeTab === 'search' ? 'bg-blue-600 text-white' : 'text-slate-400 hover:bg-[var(--bg-elevated)] hover:text-slate-100'}`}
           >
             <Search size={18} /> Find Users
           </button>
           {isAdmin && (
             <button
               onClick={() => router.push('/admin')}
-              className="flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium text-gray-400 hover:bg-gray-800 hover:text-gray-200 transition-colors"
+              className="min-h-11 flex items-center gap-3 rounded-xl px-4 py-2.5 text-sm font-medium text-slate-400 hover:bg-[var(--bg-elevated)] hover:text-slate-100 transition-colors mt-auto"
             >
-              <Shield size={18} className="text-amber-500" /> Admin Dashboard
+              <Shield size={18} className="text-amber-400" /> Admin Dashboard
             </button>
           )}
-        </div>
+        </nav>
 
         {/* Main Content Area */}
-        <div className="flex-1 overflow-y-auto p-4 md:p-6 mb-16 md:mb-0">
+        <div className="flex-1 min-w-0 overflow-y-auto custom-scrollbar p-4 sm:p-6 pb-24 md:pb-6">
           {activeTab === 'search' && (
             <div className="max-w-2xl mx-auto">
-              <h2 className="text-2xl font-semibold mb-6 text-white">Find New Connections</h2>
-              <form onSubmit={handleSearch} className="flex gap-2 mb-8">
+              <h2 className="text-xl sm:text-2xl font-semibold mb-5 text-[var(--text-primary)]">Find New Connections</h2>
+              <form onSubmit={handleSearch} className="flex flex-col sm:flex-row gap-2.5 mb-6">
+                <label htmlFor="user-search-input" className="sr-only">Search by username or email</label>
                 <input
+                  id="user-search-input"
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Search by username or email..."
-                  className="flex-1 rounded-lg border border-gray-700 bg-[#0d1117] px-4 py-3 focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
+                  className="min-w-0 flex-1 rounded-xl border border-[var(--border-strong)] bg-[var(--bg-surface)] px-4 py-3 text-base sm:text-sm text-[var(--text-primary)] placeholder:text-[var(--text-muted)] focus:border-blue-500 focus:outline-none focus:ring-1 focus:ring-blue-500"
                 />
-                <button type="submit" disabled={loading} className="rounded-lg bg-blue-600 px-6 py-3 font-medium text-white hover:bg-blue-700 disabled:opacity-50 flex items-center gap-2">
+                <button type="submit" disabled={loading} className="min-h-11 shrink-0 rounded-xl bg-blue-600 px-5 py-3 text-sm font-medium text-white hover:bg-blue-500 disabled:opacity-50 flex items-center justify-center gap-2 transition-colors">
                   <Search size={18} /> Search
                 </button>
               </form>
 
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {searchResults.length > 0 ? (
                   searchResults.map((user) => (
-                    <div key={user.id} className="flex items-center justify-between rounded-xl border border-gray-800 bg-[#161b22] p-4">
-                      <div className="flex items-center gap-4">
-                        <div className="h-12 w-12 rounded-full overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400 shrink-0 border border-gray-700">
+                    <div key={user.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                      <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                        <div className="h-11 w-11 rounded-full overflow-hidden bg-[var(--bg-elevated)] flex items-center justify-center text-lg font-semibold text-slate-300 shrink-0 border border-[var(--border-strong)]">
                           {user.avatar_url ? (
-                            <img src={user.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+                            <img src={user.avatar_url} alt={user.username || user.email} className="h-full w-full object-cover" />
                           ) : (
                             user.username?.[0]?.toUpperCase() || user.email[0].toUpperCase()
                           )}
                         </div>
-                        <div>
-                          <p className="font-medium text-white">@{user.username || 'unknown'}</p>
-                          <p className="text-sm text-gray-400">{user.display_name || user.email}</p>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-[var(--text-primary)] truncate">@{user.username || 'unknown'}</p>
+                          <p className="text-sm text-[var(--text-secondary)] truncate">{user.display_name || user.email}</p>
                         </div>
                       </div>
-                      <button onClick={() => sendRequest(user.id)} className="flex items-center gap-2 rounded-lg bg-gray-800 px-4 py-2 text-sm font-medium hover:bg-gray-700 transition">
+                      <button onClick={() => sendRequest(user.id)} className="min-h-10 shrink-0 flex items-center justify-center gap-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] px-4 py-2 text-sm font-medium text-[var(--text-primary)] hover:bg-[#232c3d] transition-colors">
                         <UserPlus size={16} /> Connect
                       </button>
                     </div>
                   ))
                 ) : hasSearched && !loading ? (
-                  <div className="rounded-xl border border-blue-900/50 bg-blue-900/10 p-6 text-center">
-                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-500/20 text-blue-400">
-                      <Share2 size={24} />
+                  <div className="rounded-xl border border-blue-500/25 bg-blue-500/5 p-6 text-center">
+                    <div className="mx-auto mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-blue-500/15 text-blue-400">
+                      <Share2 size={22} />
                     </div>
-                    <h3 className="mb-2 text-lg font-semibold text-white">Can't find your friend?</h3>
-                    <p className="mb-6 text-sm text-gray-400">
-                      Invite them to Connect using your personal link. They'll be able to create an account and connect with you instantly.
+                    <h3 className="mb-2 text-lg font-semibold text-[var(--text-primary)]">Can&apos;t find your friend?</h3>
+                    <p className="mb-6 text-sm text-[var(--text-secondary)]">
+                      Invite them to Connect using your personal link. They&apos;ll be able to create an account and connect with you instantly.
                     </p>
                     
-                    <div className="flex flex-col gap-3 sm:flex-row sm:justify-center">
+                    <div className="flex flex-col gap-2.5 sm:flex-row sm:justify-center">
                       <button 
                         onClick={() => {
                           const url = `${window.location.origin}/join?ref=${currentUser.email.split('@')[0]}`;
                           navigator.clipboard.writeText(url);
                           toast.success('Invite link copied!');
                         }}
-                        className="flex items-center justify-center gap-2 rounded-lg bg-gray-800 px-4 py-2.5 text-sm font-medium hover:bg-gray-700 transition text-white"
+                        className="min-h-11 flex items-center justify-center gap-2 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] px-4 py-2.5 text-sm font-medium hover:bg-[#232c3d] transition-colors text-white"
                       >
                         <Copy size={16} /> Copy Link
                       </button>
@@ -484,7 +498,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                           const url = `${window.location.origin}/join?ref=${currentUser.email.split('@')[0]}`;
                           window.open(`https://wa.me/?text=Join%20me%20on%20Connect!%20${encodeURIComponent(url)}`, '_blank');
                         }}
-                        className="flex items-center justify-center gap-2 rounded-lg bg-[#25D366] px-4 py-2.5 text-sm font-medium hover:bg-[#20bd5a] transition text-white"
+                        className="min-h-11 flex items-center justify-center gap-2 rounded-xl bg-[#25D366] px-4 py-2.5 text-sm font-medium hover:bg-[#20bd5a] transition-colors text-white"
                       >
                         <MessageCircle size={16} /> WhatsApp
                       </button>
@@ -497,7 +511,7 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                             window.open(`mailto:?subject=Join me on Connect&body=Hey! Join me on Connect for private 1-on-1 chats: ${url}`);
                           }
                         }}
-                        className="flex items-center justify-center gap-2 rounded-lg bg-blue-600 px-4 py-2.5 text-sm font-medium hover:bg-blue-500 transition text-white"
+                        className="min-h-11 flex items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-medium hover:bg-blue-500 transition-colors text-white"
                       >
                         <Share2 size={16} /> Share More
                       </button>
@@ -510,38 +524,38 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
 
           {activeTab === 'pending' && (
             <div className="max-w-2xl mx-auto">
-              <h2 className="text-2xl font-semibold mb-6 text-white">Pending Requests</h2>
+              <h2 className="text-xl sm:text-2xl font-semibold mb-5 text-[var(--text-primary)]">Pending Requests</h2>
               {pendingRequests.length === 0 && pendingGroupInvites.length === 0 ? (
-                <p className="text-gray-500">No pending requests or invites.</p>
+                <p className="text-[var(--text-muted)]">No pending requests or invites.</p>
               ) : (
                 <div className="space-y-6">
                   {/* Connection Requests */}
                   {pendingRequests.length > 0 && (
-                    <div className="space-y-4">
-                      <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide">Connection Requests</h3>
+                    <div className="space-y-3">
+                      <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">Connection Requests</h3>
                       {pendingRequests.map((req) => (
-                        <div key={req.id} className="flex items-center justify-between rounded-xl border border-gray-800 bg-[#161b22] p-4">
-                          <div className="flex items-center gap-4">
-                            <div className="h-12 w-12 rounded-full overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400 shrink-0 border border-gray-700">
+                        <div key={req.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                            <div className="h-11 w-11 rounded-full overflow-hidden bg-[var(--bg-elevated)] flex items-center justify-center text-lg font-semibold text-slate-300 shrink-0 border border-[var(--border-strong)]">
                               {req.profiles.avatar_url ? (
-                                <img src={req.profiles.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+                                <img src={req.profiles.avatar_url} alt={req.profiles.username || req.profiles.email} className="h-full w-full object-cover" />
                               ) : (
                                 req.profiles.username?.[0]?.toUpperCase() || req.profiles.email[0].toUpperCase()
                               )}
                             </div>
-                            <div>
-                              <p className="font-medium text-white">@{req.profiles.username}</p>
-                              <p className="text-sm text-gray-400">wants to connect</p>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium text-[var(--text-primary)] truncate">@{req.profiles.username || req.profiles.email?.split('@')[0]}</p>
+                              <p className="text-sm text-[var(--text-secondary)]">wants to connect</p>
                             </div>
                           </div>
-                          <div className="flex flex-col sm:flex-row items-center gap-2">
-                            <button onClick={() => acceptRequest(req.id, req.user_id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 transition">
+                          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 shrink-0">
+                            <button onClick={() => acceptRequest(req.id, req.user_id)} className="flex-1 sm:flex-none min-h-10 justify-center flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-500 transition-colors">
                               <Check size={16} /> Accept
                             </button>
-                            <button onClick={() => rejectRequest(req.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-gray-700 px-4 py-2 text-sm font-medium text-white hover:bg-gray-600 transition">
+                            <button onClick={() => rejectRequest(req.id)} className="flex-1 sm:flex-none min-h-10 justify-center flex items-center gap-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#232c3d] transition-colors">
                               <X size={16} /> Reject
                             </button>
-                            <button onClick={() => blockRequest(req.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-red-600/20 text-red-500 px-4 py-2 text-sm font-medium hover:bg-red-600/30 transition">
+                            <button onClick={() => blockRequest(req.id)} className="flex-1 sm:flex-none min-h-10 justify-center flex items-center gap-1.5 rounded-xl bg-red-500/15 border border-red-500/25 text-red-400 px-3.5 py-2 text-sm font-medium hover:bg-red-500/25 transition-colors">
                               Block
                             </button>
                           </div>
@@ -552,30 +566,30 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
 
                   {/* Group Invites */}
                   {pendingGroupInvites.length > 0 && (
-                    <div className="space-y-4">
-                      <h3 className="text-sm font-medium text-gray-400 uppercase tracking-wide">Group Invites</h3>
+                    <div className="space-y-3">
+                      <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider">Group Invites</h3>
                       {pendingGroupInvites.map((group) => (
-                        <div key={group.id} className="flex items-center justify-between rounded-xl border border-gray-800 bg-[#161b22] p-4">
-                          <div className="flex items-center gap-4">
-                            <div className="h-12 w-12 rounded-2xl overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-white shrink-0 border border-gray-700">
+                        <div key={group.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4">
+                          <div className="flex items-center gap-3.5 min-w-0 flex-1">
+                            <div className="h-11 w-11 rounded-xl overflow-hidden bg-[var(--bg-elevated)] flex items-center justify-center text-lg font-semibold text-white shrink-0 border border-[var(--border-strong)]">
                               {group.avatar_url ? (
-                                <img src={group.avatar_url} alt="Group" className="h-full w-full object-cover" />
+                                <img src={group.avatar_url} alt={group.name} className="h-full w-full object-cover" />
                               ) : (
-                                <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                                <div className="w-full h-full bg-blue-600/20 text-blue-400 flex items-center justify-center">
                                   {group.name?.[0]?.toUpperCase()}
                                 </div>
                               )}
                             </div>
-                            <div>
-                              <p className="font-medium text-white">{group.name}</p>
-                              <p className="text-sm text-gray-400">invited you to join</p>
+                            <div className="min-w-0 flex-1">
+                              <p className="font-medium text-[var(--text-primary)] truncate">{group.name}</p>
+                              <p className="text-sm text-[var(--text-secondary)]">invited you to join</p>
                             </div>
                           </div>
-                          <div className="flex flex-col sm:flex-row items-center gap-2">
-                            <button onClick={() => acceptGroupInvite(group.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-green-600 px-4 py-2 text-sm font-medium text-white hover:bg-green-700 transition">
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button onClick={() => acceptGroupInvite(group.id)} className="flex-1 sm:flex-none min-h-10 justify-center flex items-center gap-1.5 rounded-xl bg-emerald-600 px-3.5 py-2 text-sm font-medium text-white hover:bg-emerald-500 transition-colors">
                               <Check size={16} /> Join
                             </button>
-                            <button onClick={() => rejectGroupInvite(group.id)} className="flex-1 sm:flex-none w-full justify-center flex items-center gap-2 rounded-lg bg-gray-700 px-4 py-2 text-sm font-medium text-white hover:bg-gray-600 transition">
+                            <button onClick={() => rejectGroupInvite(group.id)} className="flex-1 sm:flex-none min-h-10 justify-center flex items-center gap-1.5 rounded-xl bg-[var(--bg-elevated)] border border-[var(--border-strong)] px-3.5 py-2 text-sm font-medium text-white hover:bg-[#232c3d] transition-colors">
                               <X size={16} /> Decline
                             </button>
                           </div>
@@ -590,37 +604,41 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
 
           {activeTab === 'connections' && (
             <div className="max-w-2xl mx-auto">
-              <h2 className="text-2xl font-semibold mb-6 text-white">My Connections</h2>
+              <h2 className="text-xl sm:text-2xl font-semibold mb-5 text-[var(--text-primary)]">My Connections</h2>
               {connections.length === 0 ? (
-                <p className="text-gray-500">You don't have any connections yet. Go to Find Users to start connecting!</p>
+                <p className="text-[var(--text-muted)]">You don&apos;t have any connections yet. Go to Find Users to start connecting!</p>
               ) : (
-                <div className="grid gap-4 sm:grid-cols-2">
+                <div className="grid gap-3 sm:grid-cols-2">
                   {connections.map((conn) => {
                     const isOnline = onlineUsers.has(conn.friendId)
                     
                     return (
                       <div 
-                        key={conn.id} 
-                        className="flex items-center gap-4 rounded-xl border border-gray-800 bg-[#161b22] p-4 cursor-pointer hover:border-gray-600 transition" 
+                        key={conn.id}
+                        role="button"
+                        tabIndex={0}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openDirectChat(conn.friendId); } }}
+                        className="flex items-center gap-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 cursor-pointer hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]/60 transition-colors min-w-0" 
                         onClick={() => openDirectChat(conn.friendId)}
                       >
-                        <div className="relative">
-                          <div className="h-12 w-12 rounded-full overflow-hidden bg-gray-800 flex items-center justify-center text-xl font-bold text-gray-400 shrink-0 border border-gray-700">
+                        <div className="relative shrink-0">
+                          <div className="h-11 w-11 rounded-full overflow-hidden bg-[var(--bg-elevated)] flex items-center justify-center text-lg font-semibold text-slate-300 border border-[var(--border-strong)]">
                             {conn.friend.avatar_url ? (
-                              <img src={conn.friend.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+                              <img src={conn.friend.avatar_url} alt={conn.friend.username || conn.friend.email} className="h-full w-full object-cover" />
                             ) : (
                               conn.friend.username?.[0]?.toUpperCase() || conn.friend.email[0].toUpperCase()
                             )}
                           </div>
-                          <div className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[#161b22] ${isOnline ? 'bg-green-500 shadow-[0_0_8px_rgba(34,197,94,0.5)]' : 'bg-gray-500'}`}></div>
+                          <div className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-[var(--bg-surface)] ${isOnline ? 'bg-emerald-500' : 'bg-slate-500'}`} />
                         </div>
-                        <div>
-                          <p className="font-medium text-white">@{conn.friend.username || 'unknown'}</p>
-                          <p className="text-sm text-gray-400 truncate w-32">{conn.friend.display_name || conn.friend.email}</p>
+                        <div className="min-w-0 flex-1">
+                          <p className="font-medium text-[var(--text-primary)] truncate">@{conn.friend.username || 'unknown'}</p>
+                          <p className="text-sm text-[var(--text-secondary)] truncate">{conn.friend.display_name || conn.friend.email}</p>
                         </div>
                         <button 
                           onClick={(e) => { e.stopPropagation(); removeConnection(conn.id); }}
-                          className="ml-auto text-gray-500 hover:text-red-400 transition"
+                          aria-label={`Remove ${conn.friend.username || conn.friend.email}`}
+                          className="shrink-0 min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-500 hover:text-red-400 hover:bg-red-500/10 transition-colors"
                           title="Remove Connection"
                         >
                           <X size={18} />
@@ -635,40 +653,43 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
 
           {activeTab === 'groups' && (
             <div className="max-w-4xl mx-auto">
-              <div className="flex justify-between items-center mb-6">
-                <h2 className="text-2xl font-semibold text-white">My Groups</h2>
+              <div className="flex flex-wrap justify-between items-center gap-3 mb-5">
+                <h2 className="text-xl sm:text-2xl font-semibold text-[var(--text-primary)]">My Groups</h2>
                 <button 
                   onClick={() => setIsCreatingGroup(true)}
-                  className="bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-lg flex items-center gap-2 text-sm font-medium shadow-lg transition-all duration-300 hover:scale-105"
+                  className="min-h-10 bg-blue-600 hover:bg-blue-500 text-white px-4 py-2 rounded-xl flex items-center gap-2 text-sm font-medium transition-colors shrink-0"
                 >
                   <Users size={18} /> Create Group
                 </button>
               </div>
               
               {groups.length === 0 ? (
-                <p className="text-gray-500 text-center py-12">You aren't in any groups yet. Create one to get started!</p>
+                <p className="text-[var(--text-muted)] text-center py-12">You aren&apos;t in any groups yet. Create one to get started!</p>
               ) : (
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                   {groups.map((group) => (
                     <div 
                       key={group.id} 
-                      className="flex flex-col rounded-xl border border-gray-800 bg-[#161b22] overflow-hidden cursor-pointer hover:border-gray-600 transition group" 
+                      role="button"
+                      tabIndex={0}
+                      onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); router.push(`/group/${group.id}`); } }}
+                      className="flex flex-col rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden cursor-pointer hover:border-[var(--border-strong)] hover:bg-[var(--bg-elevated)]/50 transition-colors min-w-0" 
                       onClick={() => router.push(`/group/${group.id}`)}
                     >
-                      <div className="h-24 bg-gradient-to-r from-blue-900 to-indigo-900 relative">
-                        <div className="absolute -bottom-6 left-4 h-16 w-16 rounded-2xl overflow-hidden bg-gray-800 flex items-center justify-center text-2xl font-bold text-white border-4 border-[#161b22] shadow-lg transition-transform group-hover:scale-105">
+                      <div className="h-20 bg-gradient-to-r from-[#131d31] to-[#1a2438] border-b border-[var(--border-subtle)] relative">
+                        <div className="absolute -bottom-6 left-4 h-14 w-14 rounded-xl overflow-hidden bg-[var(--bg-elevated)] flex items-center justify-center text-xl font-bold text-white border-2 border-[var(--bg-surface)]">
                           {group.avatar_url ? (
-                            <img src={group.avatar_url} alt="Group Avatar" className="h-full w-full object-cover" />
+                            <img src={group.avatar_url} alt={group.name} className="h-full w-full object-cover" />
                           ) : (
-                            <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                            <div className="w-full h-full bg-blue-600/20 text-blue-400 flex items-center justify-center">
                               {group.name?.[0]?.toUpperCase()}
                             </div>
                           )}
                         </div>
                       </div>
-                      <div className="p-4 pt-8">
-                        <p className="font-semibold text-white text-lg">{group.name}</p>
-                        <p className="text-xs text-gray-500 mt-1">Group Chat & Vault</p>
+                      <div className="p-4 pt-8 min-w-0">
+                        <p className="font-semibold text-[var(--text-primary)] text-base truncate">{group.name}</p>
+                        <p className="text-xs text-[var(--text-muted)] mt-1">Group Chat &amp; Vault</p>
                       </div>
                     </div>
                   ))}
@@ -681,44 +702,58 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
 
       {/* Create Group Modal */}
       {isCreatingGroup && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm transition-opacity">
-          <div className="bg-[#161b22] border border-gray-700 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden flex flex-col transform transition-all duration-300 scale-100">
-            <div className="flex justify-between items-center p-5 border-b border-gray-800">
-              <h3 className="text-xl font-bold text-white">Create New Group</h3>
-              <button onClick={() => { setIsCreatingGroup(false); setGroupCreateStep(1); setGroupName(''); setSelectedFriends([]) }} className="text-gray-400 hover:text-white">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm"
+          onClick={() => { setIsCreatingGroup(false); setGroupCreateStep(1); setGroupName(''); setSelectedFriends([]) }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="create-group-title"
+            className="bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl shadow-2xl w-full max-w-md max-h-[90dvh] overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex justify-between items-center px-5 py-4 border-b border-[var(--border-subtle)] shrink-0">
+              <h3 id="create-group-title" className="text-lg font-semibold text-[var(--text-primary)]">Create New Group</h3>
+              <button
+                onClick={() => { setIsCreatingGroup(false); setGroupCreateStep(1); setGroupName(''); setSelectedFriends([]) }}
+                aria-label="Close create group dialog"
+                className="min-h-9 min-w-9 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors"
+              >
                 <X size={20} />
               </button>
             </div>
             
-            <div className="p-6">
+            <div className="p-5 overflow-y-auto custom-scrollbar flex-1">
               {groupCreateStep === 1 && (
-                <div className="space-y-6 animate-in slide-in-from-right-8 duration-300">
+                <div className="space-y-5 animate-fade-in">
                   <div>
-                    <label className="block text-sm font-medium text-gray-400 mb-2">Group Name</label>
+                    <label htmlFor="new-group-name" className="block text-sm font-medium text-[var(--text-secondary)] mb-2">Group Name</label>
                     <input 
+                      id="new-group-name"
                       type="text" 
                       value={groupName}
                       onChange={(e) => setGroupName(e.target.value)}
-                      className="w-full bg-[#0d1117] border border-gray-700 rounded-xl px-4 py-3 text-white focus:outline-none focus:border-blue-500 transition-colors"
+                      className="w-full bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-xl px-4 py-3 text-base sm:text-sm text-white focus:outline-none focus:border-blue-500 transition-colors"
                       placeholder="e.g. Weekend Trip, Work Team..."
                       autoFocus
                     />
                   </div>
                   <div className="flex justify-center">
-                    <div className="h-24 w-24 rounded-2xl overflow-hidden bg-gray-800 flex items-center justify-center text-3xl font-bold text-white border-2 border-gray-700 shadow-inner">
+                    <div className="h-20 w-20 rounded-2xl overflow-hidden bg-[var(--bg-elevated)] flex items-center justify-center text-2xl font-bold text-white border border-[var(--border-strong)]">
                        {groupName.trim() ? (
-                         <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                         <div className="w-full h-full bg-blue-600/20 text-blue-400 flex items-center justify-center">
                            {groupName.trim()[0].toUpperCase()}
                          </div>
                        ) : (
-                         <Users className="text-gray-600" size={32} />
+                         <Users className="text-slate-500" size={28} />
                        )}
                     </div>
                   </div>
                   <button 
                     onClick={() => setGroupCreateStep(2)}
                     disabled={!groupName.trim()}
-                    className="w-full bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 rounded-xl transition disabled:opacity-50 mt-4"
+                    className="w-full min-h-11 bg-blue-600 hover:bg-blue-500 text-white font-medium py-2.5 rounded-xl transition disabled:opacity-50"
                   >
                     Next: Add Members
                   </button>
@@ -726,34 +761,35 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
               )}
               
               {groupCreateStep === 2 && (
-                <div className="space-y-6 animate-in slide-in-from-right-8 duration-300">
+                <div className="space-y-5 animate-fade-in">
                   <div>
-                    <label className="block text-sm font-medium text-gray-400 mb-3">Select Friends</label>
-                    <div className="max-h-60 overflow-y-auto pr-2 space-y-2 custom-scrollbar">
+                    <span className="block text-sm font-medium text-[var(--text-secondary)] mb-3">Select Friends</span>
+                    <div className="max-h-60 overflow-y-auto pr-1 space-y-2 custom-scrollbar">
                       {connections.length === 0 ? (
-                        <p className="text-gray-500 text-sm text-center py-4">You have no connections to add.</p>
+                        <p className="text-[var(--text-muted)] text-sm text-center py-4">You have no connections to add.</p>
                       ) : (
                         connections.map(conn => {
                            const isSelected = selectedFriends.includes(conn.friendId);
                            return (
-                             <div 
+                             <button
+                               type="button"
                                key={conn.friendId}
                                onClick={() => {
                                  if (isSelected) setSelectedFriends(p => p.filter(id => id !== conn.friendId));
                                  else setSelectedFriends(p => [...p, conn.friendId]);
                                }}
-                               className={`flex items-center justify-between p-3 rounded-xl border cursor-pointer transition-all ${isSelected ? 'border-blue-500 bg-blue-900/20' : 'border-gray-800 bg-[#0d1117] hover:border-gray-600'}`}
+                               className={`w-full flex items-center justify-between gap-3 p-3 rounded-xl border text-left transition-colors ${isSelected ? 'border-blue-500 bg-blue-500/10' : 'border-[var(--border-subtle)] bg-[var(--bg-canvas)] hover:border-[var(--border-strong)]'}`}
                              >
-                               <div className="flex items-center gap-3">
-                                 <div className="h-10 w-10 rounded-full bg-gray-800 flex items-center justify-center overflow-hidden">
-                                    {conn.friend.avatar_url ? <img src={conn.friend.avatar_url} className="w-full h-full object-cover" /> : conn.friend.username?.[0]?.toUpperCase()}
+                               <div className="flex items-center gap-3 min-w-0 flex-1">
+                                 <div className="h-10 w-10 rounded-full bg-[var(--bg-elevated)] flex items-center justify-center overflow-hidden shrink-0">
+                                    {conn.friend.avatar_url ? <img src={conn.friend.avatar_url} alt={conn.friend.username || conn.friend.email} className="w-full h-full object-cover" /> : conn.friend.username?.[0]?.toUpperCase()}
                                  </div>
-                                 <span className="text-sm font-medium text-white">@{conn.friend.username}</span>
+                                 <span className="text-sm font-medium text-white truncate">@{conn.friend.username || conn.friend.email?.split('@')[0]}</span>
                                </div>
-                               <div className={`w-5 h-5 rounded-full border flex items-center justify-center transition-colors ${isSelected ? 'bg-blue-500 border-blue-500' : 'border-gray-600'}`}>
+                               <div className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 transition-colors ${isSelected ? 'bg-blue-500 border-blue-500' : 'border-slate-600'}`}>
                                  {isSelected && <Check size={12} className="text-white" />}
                                </div>
-                             </div>
+                             </button>
                            )
                         })
                       )}
@@ -762,14 +798,14 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
                   <div className="flex gap-3">
                     <button 
                       onClick={() => setGroupCreateStep(1)}
-                      className="flex-1 bg-gray-800 hover:bg-gray-700 text-white font-medium py-3 rounded-xl transition"
+                      className="flex-1 min-h-11 bg-[var(--bg-elevated)] hover:bg-[#232c3d] text-white font-medium py-2.5 rounded-xl transition"
                     >
                       Back
                     </button>
                     <button 
                       onClick={handleCreateGroup}
                       disabled={loading}
-                      className="flex-1 bg-blue-600 hover:bg-blue-500 text-white font-medium py-3 rounded-xl transition disabled:opacity-50 flex justify-center items-center gap-2"
+                      className="flex-1 min-h-11 bg-blue-600 hover:bg-blue-500 text-white font-medium py-2.5 rounded-xl transition disabled:opacity-50 flex justify-center items-center gap-2"
                     >
                       {loading ? <Loader2 className="animate-spin" size={18} /> : <><Check size={18} /> Create Group</>}
                     </button>
@@ -782,36 +818,36 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
       )}
 
       {/* Mobile Bottom Nav */}
-      <div className="md:hidden fixed bottom-0 left-0 right-0 border-t border-gray-800 bg-[#161b22] flex items-center justify-around p-3 z-50 pb-safe">
+      <nav aria-label="Mobile navigation" className="md:hidden fixed bottom-0 left-0 right-0 border-t border-[var(--border-subtle)] bg-[var(--bg-surface)] flex items-center justify-around px-2 pt-2 pb-safe z-40">
         <button
           onClick={() => setActiveTab('connections')}
-          className={`flex flex-col items-center gap-1 ${activeTab === 'connections' ? 'text-blue-500' : 'text-gray-400'}`}
+          className={`min-h-11 min-w-12 flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 ${activeTab === 'connections' ? 'text-blue-400' : 'text-slate-400'}`}
         >
-          <MessageSquare size={24} />
+          <MessageSquare size={20} />
           <span className="text-[10px] font-medium">Chats</span>
         </button>
         <button
           onClick={() => setActiveTab('groups')}
-          className={`flex flex-col items-center gap-1 ${activeTab === 'groups' ? 'text-blue-500' : 'text-gray-400'}`}
+          className={`min-h-11 min-w-12 flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 ${activeTab === 'groups' ? 'text-blue-400' : 'text-slate-400'}`}
         >
-          <Users size={24} />
+          <Users size={20} />
           <span className="text-[10px] font-medium">Groups</span>
         </button>
         <button
           onClick={() => router.push('/vault')}
-          className="flex flex-col items-center gap-1 text-gray-400"
+          className="min-h-11 min-w-12 flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 text-slate-400"
         >
-          <HardDrive size={24} />
+          <HardDrive size={20} />
           <span className="text-[10px] font-medium">Vault</span>
         </button>
         <button
           onClick={() => setActiveTab('pending')}
-          className={`flex flex-col items-center gap-1 relative ${activeTab === 'pending' ? 'text-blue-500' : 'text-gray-400'}`}
+          className={`min-h-11 min-w-12 flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 relative ${activeTab === 'pending' ? 'text-blue-400' : 'text-slate-400'}`}
         >
           <div className="relative">
-            <Clock size={24} />
+            <Clock size={20} />
             {(pendingRequests.length + pendingGroupInvites.length) > 0 && (
-              <span className="absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-blue-500 text-[10px] text-white">
+              <span className="absolute -top-1.5 -right-2 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-blue-500 text-[10px] font-semibold text-white">
                 {pendingRequests.length + pendingGroupInvites.length}
               </span>
             )}
@@ -820,12 +856,12 @@ export default function DashboardUI({ currentUser }: { currentUser: { id: string
         </button>
         <button
           onClick={() => setActiveTab('search')}
-          className={`flex flex-col items-center gap-1 ${activeTab === 'search' ? 'text-blue-500' : 'text-gray-400'}`}
+          className={`min-h-11 min-w-12 flex flex-col items-center justify-center gap-0.5 rounded-lg px-2 ${activeTab === 'search' ? 'text-blue-400' : 'text-slate-400'}`}
         >
-          <Search size={24} />
+          <Search size={20} />
           <span className="text-[10px] font-medium">Find</span>
         </button>
-      </div>
+      </nav>
     </div>
   )
 }

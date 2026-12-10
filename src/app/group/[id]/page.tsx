@@ -34,8 +34,8 @@ export default async function GroupPage(props: { params: Promise<{ id: string }>
     .single();
 
   return (
-    <main className="h-screen w-screen overflow-hidden bg-[#0d1117] text-white">
-      <div className="w-full h-full flex flex-col md:px-4 max-w-4xl xl:max-w-6xl 2xl:max-w-7xl mx-auto md:py-6">
+    <main className="h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      <div className="w-full h-full flex flex-col md:px-4 max-w-4xl xl:max-w-6xl 2xl:max-w-7xl mx-auto md:py-4">
         <Chat 
           currentUser={{ id: user.id, email: user.email! }} 
           conversationId={groupId} 

@@ -145,66 +145,81 @@ export default function ShareVaultModal({
   )
 
   return (
-    <div className="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-black/70 backdrop-blur-sm" onClick={onClose}>
-      <div className="bg-[#161b22] w-full max-w-xl rounded-2xl border border-gray-800 shadow-2xl overflow-hidden flex flex-col max-h-[85vh]" onClick={e => e.stopPropagation()}>
+    <div
+      className="fixed inset-0 z-[100] flex items-center justify-center p-3 sm:p-4 bg-black/70 backdrop-blur-sm"
+      onClick={onClose}
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose() }}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="share-vault-title"
+        className="bg-[var(--bg-surface)] w-full max-w-xl rounded-2xl border border-[var(--border-strong)] shadow-2xl overflow-hidden flex flex-col max-h-[88dvh]"
+        onClick={e => e.stopPropagation()}
+      >
         
         {/* Header */}
-        <div className="flex items-center justify-between p-5 border-b border-gray-800 shrink-0">
-          <div>
-            <h2 className="text-xl font-bold text-white flex items-center gap-2">
-              <Share2 size={20} className="text-blue-500" />
+        <div className="flex items-start justify-between gap-3 p-4 sm:p-5 border-b border-[var(--border-subtle)] shrink-0">
+          <div className="min-w-0">
+            <h2 id="share-vault-title" className="text-lg sm:text-xl font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Share2 size={18} className="text-blue-400 shrink-0" />
               Share Vault
             </h2>
-            <p className="text-sm text-gray-400 mt-1">Manage who has access to your personal vault.</p>
+            <p className="text-xs sm:text-sm text-[var(--text-secondary)] mt-1">Manage who has access to your personal vault.</p>
           </div>
-          <button onClick={onClose} className="text-gray-400 hover:text-white transition p-2 rounded-lg hover:bg-gray-800">
+          <button
+            onClick={onClose}
+            aria-label="Close share vault dialog"
+            className="min-h-10 min-w-10 flex items-center justify-center text-slate-400 hover:text-white transition rounded-xl hover:bg-[var(--bg-elevated)] shrink-0"
+          >
             <X size={20} />
           </button>
         </div>
 
-        <div className="flex-1 overflow-y-auto custom-scrollbar p-5 space-y-6">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-6">
           
           {/* Current Access */}
           <div>
-            <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">People with Access</h3>
+            <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">People with Access</h3>
             
             {loading ? (
               <div className="flex justify-center py-4">
                 <Loader2 className="animate-spin text-blue-500" />
               </div>
             ) : permissions.length === 0 ? (
-              <div className="bg-[#0d1117] border border-gray-800 rounded-xl p-4 text-center">
-                <Shield size={24} className="mx-auto text-gray-600 mb-2" />
-                <p className="text-sm text-gray-400">Only you have access to this vault.</p>
+              <div className="bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl p-4 text-center">
+                <Shield size={22} className="mx-auto text-slate-500 mb-2" />
+                <p className="text-sm text-[var(--text-secondary)]">Only you have access to this vault.</p>
               </div>
             ) : (
               <div className="space-y-2">
                 {permissions.map((p) => {
                   const profile = p.profiles
-                  const name = profile?.display_name || profile?.username || profile?.email?.split('@')[0]
+                  const name = profile?.display_name || profile?.username || profile?.email?.split('@')[0] || 'User'
                   
                   return (
-                    <div key={p.user_id} className="flex items-center justify-between bg-[#0d1117] border border-gray-800 p-3 rounded-xl hover:border-gray-700 transition">
-                      <div className="flex items-center gap-3">
-                        <div className="h-10 w-10 rounded-full bg-gray-800 flex items-center justify-center overflow-hidden border border-gray-700">
+                    <div key={p.user_id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] p-3 rounded-xl">
+                      <div className="flex items-center gap-3 min-w-0 flex-1">
+                        <div className="h-10 w-10 rounded-full bg-[var(--bg-elevated)] flex items-center justify-center overflow-hidden border border-[var(--border-strong)] shrink-0">
                           {profile?.avatar_url ? (
-                            <img src={profile.avatar_url} className="h-full w-full object-cover" />
+                            <img src={profile.avatar_url} alt={name} className="h-full w-full object-cover" />
                           ) : (
-                            <span className="text-white font-bold">{name?.[0]?.toUpperCase()}</span>
+                            <span className="text-white font-semibold">{name?.[0]?.toUpperCase()}</span>
                           )}
                         </div>
-                        <div>
-                          <p className="text-sm font-medium text-white">{name}</p>
-                          <p className="text-xs text-gray-500">@{profile?.username}</p>
+                        <div className="min-w-0 flex-1">
+                          <p className="text-sm font-medium text-[var(--text-primary)] truncate">{name}</p>
+                          <p className="text-xs text-[var(--text-muted)] truncate">@{profile?.username || profile?.email?.split('@')[0]}</p>
                         </div>
                       </div>
                       
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 shrink-0 justify-end">
                         <select 
+                          aria-label={`Access level for ${name}`}
                           value={p.access_level}
                           onChange={(e) => updatePermission(p.user_id, e.target.value)}
                           disabled={actionLoading === p.user_id}
-                          className="bg-[#161b22] border border-gray-700 text-white text-xs rounded-lg px-2 py-1.5 focus:outline-none focus:border-blue-500 disabled:opacity-50"
+                          className="min-h-9 bg-[var(--bg-surface)] border border-[var(--border-strong)] text-white text-xs rounded-lg px-2.5 py-1.5 focus:outline-none focus:border-blue-500 disabled:opacity-50"
                         >
                           <option value="viewer">Viewer</option>
                           <option value="contributor">Contributor</option>
@@ -213,7 +228,8 @@ export default function ShareVaultModal({
                         <button 
                           onClick={() => removePermission(p.user_id)}
                           disabled={actionLoading === p.user_id}
-                          className="p-1.5 text-gray-500 hover:text-red-400 hover:bg-gray-800 rounded-lg transition disabled:opacity-50"
+                          aria-label={`Revoke access for ${name}`}
+                          className="min-h-9 min-w-9 flex items-center justify-center text-slate-400 hover:text-red-400 hover:bg-red-500/10 rounded-lg transition disabled:opacity-50"
                         >
                           {actionLoading === p.user_id ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />}
                         </button>
@@ -227,46 +243,47 @@ export default function ShareVaultModal({
 
           {/* Add Access */}
           <div>
-            <h3 className="text-sm font-semibold text-gray-400 uppercase tracking-wider mb-3">Add Connections</h3>
+            <h3 className="text-xs font-semibold text-[var(--text-muted)] uppercase tracking-wider mb-3">Add Connections</h3>
             <div className="relative mb-3">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-500" size={16} />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-500" size={16} />
               <input
                 type="text"
+                aria-label="Search connections to share vault with"
                 placeholder="Search your connections..."
                 value={searchQuery}
                 onChange={e => setSearchQuery(e.target.value)}
-                className="w-full bg-[#0d1117] border border-gray-800 rounded-xl pl-9 pr-4 py-2.5 text-sm text-white focus:outline-none focus:border-blue-500 transition"
+                className="w-full bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-xl pl-9 pr-4 py-2.5 text-base sm:text-sm text-white placeholder:text-[var(--text-muted)] focus:outline-none focus:border-blue-500 transition"
               />
             </div>
             
-            <div className="space-y-2 max-h-[200px] overflow-y-auto custom-scrollbar pr-2">
+            <div className="space-y-2 max-h-[220px] overflow-y-auto custom-scrollbar pr-1">
               {filteredConnections.length === 0 ? (
-                <p className="text-xs text-gray-500 text-center py-4">No connections found to invite.</p>
+                <p className="text-xs text-[var(--text-muted)] text-center py-4">No connections found to invite.</p>
               ) : (
                 filteredConnections.map((c) => (
-                  <div key={c.id} className="flex items-center justify-between bg-[#0d1117] border border-gray-800 p-2.5 rounded-xl hover:border-gray-700 transition">
-                    <div className="flex items-center gap-3">
-                      <div className="h-8 w-8 rounded-full bg-gray-800 flex items-center justify-center overflow-hidden border border-gray-700">
+                  <div key={c.id} className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] p-3 rounded-xl">
+                    <div className="flex items-center gap-3 min-w-0 flex-1">
+                      <div className="h-9 w-9 rounded-full bg-[var(--bg-elevated)] flex items-center justify-center overflow-hidden border border-[var(--border-strong)] shrink-0">
                         {c.avatar_url ? (
-                          <img src={c.avatar_url} className="h-full w-full object-cover" />
+                          <img src={c.avatar_url} alt={c.username || c.display_name || 'Connection'} className="h-full w-full object-cover" />
                         ) : (
-                          <span className="text-white text-xs font-bold">{c.username?.[0]?.toUpperCase()}</span>
+                          <span className="text-white text-xs font-semibold">{(c.username || c.display_name || '?')[0]?.toUpperCase()}</span>
                         )}
                       </div>
-                      <span className="text-sm font-medium text-white">@{c.username}</span>
+                      <span className="text-sm font-medium text-[var(--text-primary)] truncate">@{c.username || c.display_name || 'user'}</span>
                     </div>
-                    <div className="flex items-center gap-2">
+                    <div className="flex items-center gap-2 shrink-0">
                       <button 
                         onClick={() => addPermission(c.id, 'viewer')}
                         disabled={actionLoading === c.id}
-                        className="bg-gray-800 hover:bg-gray-700 text-white text-xs px-3 py-1.5 rounded-lg transition"
+                        className="flex-1 sm:flex-none min-h-9 bg-[var(--bg-elevated)] hover:bg-[#232c3d] border border-[var(--border-strong)] text-white text-xs px-3 py-1.5 rounded-lg transition font-medium"
                       >
                         Add Viewer
                       </button>
                       <button 
                         onClick={() => addPermission(c.id, 'contributor')}
                         disabled={actionLoading === c.id}
-                        className="bg-blue-600/20 hover:bg-blue-600/40 text-blue-400 border border-blue-500/30 text-xs px-3 py-1.5 rounded-lg transition"
+                        className="flex-1 sm:flex-none min-h-9 bg-blue-600/15 hover:bg-blue-600/25 text-blue-300 border border-blue-500/30 text-xs px-3 py-1.5 rounded-lg transition font-medium"
                       >
                         Add Contributor
                       </button>

@@ -1,9 +1,10 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, forwardRef, useImperativeHandle } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Video, Mic, MicOff, VideoOff, PhoneOff, Phone, Loader2, Users } from 'lucide-react'
+import { Video, Mic, MicOff, VideoOff, PhoneOff, Loader2, Users } from 'lucide-react'
 import toast from 'react-hot-toast'
+import type { VideoCallHandle } from './VideoCallSwitch'
 
 interface VideoCallProps {
   currentUser: { id: string, email: string }
@@ -31,7 +32,7 @@ const getIceConfiguration = () => {
 
 type ConnectionStatus = 'connecting' | 'connected' | 'reconnecting' | 'disconnected' | 'error'
 
-export default function VideoCall({ currentUser, partnerName, conversationId, isGroup = false, onCallStateChange }: VideoCallProps) {
+export default forwardRef<VideoCallHandle, VideoCallProps>(function VideoCall({ currentUser, partnerName, conversationId, isGroup = false, onCallStateChange }, ref) {
   const [isInCall, setIsInCall] = useState(false)
   const [isReceivingCall, setIsReceivingCall] = useState(false)
   const [callStatus, setCallStatus] = useState<string>('Idle')
@@ -444,6 +445,18 @@ export default function VideoCall({ currentUser, partnerName, conversationId, is
     }
   }
 
+  useImperativeHandle(ref, () => ({
+    startCall: () => {
+      if (!isInCall) {
+        if (!isChannelReady) {
+          toast.error('Call signaling channel is still connecting. Please wait a moment.')
+          return
+        }
+        void startCall()
+      }
+    },
+  }))
+
   async function acceptCall() {
     stopRinging()
     try {
@@ -590,115 +603,85 @@ export default function VideoCall({ currentUser, partnerName, conversationId, is
           )}
 
           {/* Picture-in-Picture Local Video Feed */}
-          <div className="absolute top-4 right-4 w-1/3 md:w-1/4 max-w-[150px] md:max-w-[200px] min-w-[90px] aspect-video bg-black rounded-lg overflow-hidden border-2 border-gray-700 shadow-xl z-20 transition-all duration-300 hover:scale-105 group-hover:opacity-100">
+          <div className="absolute top-3 right-3 w-28 sm:w-36 md:w-44 aspect-video bg-black rounded-lg overflow-hidden border border-[var(--border-strong)] shadow-lg z-20">
             <video 
               ref={localVideoRef} 
               autoPlay 
               playsInline 
-              muted // Always mute local video so you don't hear yourself
-              className={`w-full h-full object-cover transition-opacity duration-300 ${isVideoOff ? 'opacity-0' : 'opacity-100'}`}
+              muted
+              className={`w-full h-full object-cover transition-opacity duration-200 ${isVideoOff ? 'opacity-0' : 'opacity-100'}`}
             />
             {isVideoOff && (
-              <div className="absolute inset-0 flex items-center justify-center bg-gray-900 border-2 border-gray-700 transition-opacity duration-300">
-                <VideoOff size={24} className="text-gray-500" />
+              <div className="absolute inset-0 flex items-center justify-center bg-[var(--bg-surface)]">
+                <VideoOff size={20} className="text-slate-500" />
               </div>
             )}
-            <div className="absolute bottom-2 left-2 bg-black/50 backdrop-blur-sm px-2 py-0.5 rounded text-[10px] text-white">You</div>
+            <div className="absolute bottom-1.5 left-1.5 bg-black/70 px-1.5 py-0.5 rounded text-[10px] text-white">You</div>
           </div>
 
-          {/* Call Controls Overlay Toolbar */}
-          <div className="absolute bottom-4 sm:bottom-6 left-1/2 transform -translate-x-1/2 flex items-center justify-center gap-2 sm:gap-4 bg-gray-900/80 backdrop-blur-xl px-3 sm:px-6 py-2 sm:py-3 rounded-full border border-gray-700 z-30 w-11/12 sm:w-auto opacity-0 group-hover:opacity-100 transition-opacity duration-300 shadow-2xl">
+          {/* Call Controls Overlay Toolbar (always accessible on touch & desktop) */}
+          <div className="absolute bottom-3 sm:bottom-5 left-1/2 -translate-x-1/2 flex items-center justify-center gap-2 sm:gap-3 bg-[#0b0f17]/90 backdrop-blur-md px-3 sm:px-4 py-2 rounded-full border border-[var(--border-subtle)] z-30 shadow-xl">
             <button 
               onClick={toggleMic}
-              className={`p-2 sm:p-3 rounded-full transition-all duration-300 hover:scale-110 ${isMicMuted ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
+              className={`min-h-11 min-w-11 flex items-center justify-center rounded-full transition-colors ${isMicMuted ? 'bg-red-500/20 text-red-400 hover:bg-red-500/30' : 'bg-[var(--bg-elevated)] text-white hover:bg-[#232c3d]'}`}
+              aria-label={isMicMuted ? "Unmute microphone" : "Mute microphone"}
               title={isMicMuted ? "Unmute" : "Mute"}
             >
-              {isMicMuted ? <MicOff size={16} className="sm:w-[20px] sm:h-[20px]" /> : <Mic size={16} className="sm:w-[20px] sm:h-[20px]" />}
+              {isMicMuted ? <MicOff size={18} /> : <Mic size={18} />}
             </button>
             <button 
               onClick={toggleVideo}
-              className={`p-2 sm:p-3 rounded-full transition-all duration-300 hover:scale-110 ${isVideoOff ? 'bg-red-500/20 text-red-500 hover:bg-red-500/30' : 'bg-gray-800 text-white hover:bg-gray-700'}`}
+              className={`min-h-11 min-w-11 flex items-center justify-center rounded-full transition-colors ${isVideoOff ? 'bg-red-500/20 text-red-400 hover:bg-red-500/30' : 'bg-[var(--bg-elevated)] text-white hover:bg-[#232c3d]'}`}
+              aria-label={isVideoOff ? "Turn on camera" : "Turn off camera"}
               title={isVideoOff ? "Turn on Camera" : "Turn off Camera"}
             >
-              {isVideoOff ? <VideoOff size={16} className="sm:w-[20px] sm:h-[20px]" /> : <Video size={16} className="sm:w-[20px] sm:h-[20px]" />}
+              {isVideoOff ? <VideoOff size={18} /> : <Video size={18} />}
             </button>
-            <div className="h-6 sm:h-8 w-px bg-gray-700 mx-1 sm:mx-2"></div>
+            <div className="h-6 w-px bg-[var(--border-subtle)]" />
             <button 
               onClick={() => endCall(true)}
-              className="p-2 sm:p-3 bg-red-600 hover:bg-red-700 text-white rounded-full transition-all duration-300 hover:scale-110 shadow-lg shadow-red-900/50"
+              className="min-h-11 min-w-11 flex items-center justify-center bg-red-600 hover:bg-red-500 text-white rounded-full transition-colors"
+              aria-label="End call"
               title="End Call"
             >
-              <PhoneOff size={16} className="sm:w-[20px] sm:h-[20px]" />
+              <PhoneOff size={18} />
             </button>
           </div>
         </div>
       )}
 
-      {/* Default Top Bar (When not in call) */}
-      {!isInCall && (
-        <div className={`bg-[#161b22] border rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-0 transition-colors ${isReceivingCall ? 'border-blue-500 bg-blue-900/10 animate-pulse' : 'border-gray-800'}`}>
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-             <div className={`p-1.5 sm:p-2 rounded-full ${isReceivingCall ? 'bg-blue-600 text-white animate-bounce' : 'bg-gray-800 text-blue-400'}`}>
-              {isGroup ? <Users size={18} className="sm:w-[20px] sm:h-[20px]" /> : <Video size={18} className="sm:w-[20px] sm:h-[20px]" />}
+      {/* Incoming Call Bar Only (Idle is triggered from Chat header) */}
+      {!isInCall && isReceivingCall && (
+        <div className="bg-blue-950/40 border-b border-blue-500/40 px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
+          <div className="flex items-center gap-2.5 min-w-0 flex-1">
+            <div className="h-9 w-9 rounded-lg flex items-center justify-center shrink-0 bg-blue-600 text-white">
+              {isGroup ? <Users size={18} /> : <Video size={18} />}
             </div>
-            <div className="flex-1">
-              <h3 className="text-white font-medium text-xs sm:text-sm flex items-center gap-2">
-                {isReceivingCall ? (isGroup ? 'Incoming Group Call' : `Incoming call from ${partnerName}`) : (isGroup ? 'Group Video Call' : 'Secure Video Link')}
-                <span className={`w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full ${
-                  connectionStatus === 'connected' ? 'bg-green-500 animate-pulse' :
-                  connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'bg-yellow-500 animate-pulse' :
-                  'bg-red-500'
-                }`}></span>
-              </h3>
-              <div className="text-[10px] sm:text-xs text-gray-500 flex flex-wrap items-center gap-1 sm:gap-2 mt-1">
-                <span>End-to-end encrypted {isGroup ? 'Mesh' : 'P2P'}</span>
-                <label className="flex items-center gap-1 cursor-pointer hover:text-gray-300 ml-0 sm:ml-2">
-                  <div className="relative inline-flex items-center">
-                    <input 
-                      type="checkbox" 
-                      checked={autoReconnect} 
-                      onChange={handleToggleAutoReconnect} 
-                      className="sr-only peer"
-                    />
-                    <div className="w-6 h-3 bg-gray-600 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[1px] after:left-[1px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-2 after:w-2 after:transition-all peer-checked:bg-blue-500"></div>
-                  </div>
-                  Auto-Reconnect
-                </label>
-              </div>
+            <div className="min-w-0">
+              <p className="text-white font-medium text-sm truncate">
+                {isGroup ? 'Incoming group call' : `Incoming call from ${partnerName}`}
+              </p>
+              <p className="text-xs text-slate-400 truncate">End-to-end encrypted {isGroup ? 'Mesh' : 'P2P'}</p>
             </div>
           </div>
-          
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-end sm:justify-start mt-2 sm:mt-0">
-            {isReceivingCall ? (
-              <div className="flex w-full gap-2">
-                <button 
-                  onClick={rejectCall}
-                  className="flex-1 sm:flex-none bg-red-600/20 hover:bg-red-600/40 text-red-500 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors"
-                >
-                  Decline
-                </button>
-                <button 
-                  onClick={acceptCall}
-                  className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors shadow-lg shadow-green-900/20"
-                >
-                  Accept
-                </button>
-              </div>
-            ) : (
-              <button 
-                onClick={() => startCall()}
-                disabled={!isChannelReady}
-                className="w-full sm:w-auto justify-center bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-2 shadow-lg shadow-blue-900/20 disabled:opacity-50"
-              >
-                <Phone size={14} className="sm:w-[16px] sm:h-[16px]" />
-                <span className="hidden sm:inline">{isChannelReady ? (isGroup ? 'Join Call' : `Call ${partnerName}`) : 'Connecting...'}</span>
-                <span className="sm:hidden">{isChannelReady ? `Call` : 'Wait...'}</span>
-              </button>
-            )}
+
+          <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+            <button 
+              onClick={rejectCall}
+              className="flex-1 sm:flex-none min-h-10 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors"
+            >
+              Decline
+            </button>
+            <button 
+              onClick={acceptCall}
+              className="flex-1 sm:flex-none min-h-10 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors"
+            >
+              Accept
+            </button>
           </div>
         </div>
       )}
 
     </div>  
   )  
-}
+})

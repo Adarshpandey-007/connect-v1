@@ -16,7 +16,11 @@ const geistMono = Geist_Mono({
 });
 
 export const viewport: Viewport = {
-  themeColor: "#0d1117",
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#0b0f17",
+  colorScheme: "dark",
 };
 
 export const metadata: Metadata = {
@@ -24,7 +28,7 @@ export const metadata: Metadata = {
   description: "Real-time, private 1-on-1 communication platform.",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "default",
+    statusBarStyle: "black-translucent",
     title: "Connect",
   },
 };
@@ -47,14 +51,13 @@ export default function RootLayout({
           reverseOrder={false}
           toastOptions={{
             style: {
-              background: '#161b22',
-              color: '#e2e8f0',
-              border: '1px solid #30363d',
+              background: '#121824',
+              color: '#f1f5f9',
+              border: '1px solid #232c3d',
               fontSize: '14px',
             },
           }}
         />
-        <div id="toast-container" />
         {children}
       </body>
     </html>

@@ -30,13 +30,19 @@ With the completion of the V4 release, I have transitioned the video calling to 
 ### 5. Client-Side End-to-End Encryption (E2EE)
 *   **Web Crypto API E2EE:** Text chat messages are encrypted locally in the user's browser using AES-GCM-256 before being saved to the database. Decryption is performed entirely client-side using room keys derived via PBKDF2.
 
+### 6. Admin Dashboard, Visitor Analytics & Modern Web UX
+*   **Admin Observability (`/admin`):** Role-gated administration portal displaying platform usage metrics (`/api/admin/stats`), visitor activity logs (`/api/visitors/log`), and live Supabase, Upstash Redis, and LiveKit health diagnostics (`/api/admin/health`).
+*   **SEO & Middleware Performance:** Includes `robots.txt` (`src/app/robots.ts`), `sitemap.xml` (`src/app/sitemap.ts`), `/login` metadata with `SoftwareApplication` JSON-LD markup, and API-path exclusion in `src/middleware.ts` to skip redundant session checks.
+*   **Modern Web Standards:** Uses `color-scheme: light dark` and `light-dark()` tokens with fallbacks, CSS `field-sizing: content` (progressive enhancement for the chat composer), IME-safe `Enter`-to-submit (`isComposing` / `keyCode === 229`), and explicit label/`autocomplete` attributes.
+
 ---
 
 ## Security and Database Hardening (Zero-Trust)
 
 Security is a core architectural layer in this application:
-*   **Row-Level Security (RLS):** 100% of the PostgreSQL tables (`profiles`, `messages`, `groups`, `group_members`, `vaults`, `vault_permissions`) enforce strict RLS policies. Users cannot read, write, or enumerate resources outside of their authorized channels or contacts.
-*   **Recursive Policy Patches:** Patched standard Postgres RLS recursion issues (e.g., member checking loops) to maintain query execution times below 10ms.
+*   **Row-Level Security (RLS):** 100% of the PostgreSQL tables (`profiles`, `messages`, `groups`, `group_members`, `vaults`, `vault_permissions`, `visitor_logs`) enforce strict RLS policies. Users cannot read, write, or enumerate resources outside of their authorized channels or contacts.
+*   **Atomic DM Room Provisioning:** `public.get_or_create_dm_conversation(uuid)` (`SECURITY DEFINER`, `SET search_path = public`) validates an `accepted` connection before creating or returning a 1-on-1 DM room, keeping `conversation_participants` INSERT RLS locked to `auth.uid() = user_id`.
+*   **Recursive Policy Patches:** Patched standard Postgres RLS recursion issues (e.g., member and conversation participant checks) using `SECURITY DEFINER` helpers to maintain low-latency queries.
 *   **Database View Security:** Recreated all storage-related views with `WITH (security_invoker = true)` and locked function scopes using `SET search_path = public` to prevent privilege escalation.
 *   **Access Control:** Files inside the vault storage bucket are strictly private. The app requests database authorization before returning direct resource URL streams.
 
@@ -92,11 +98,14 @@ Create a `.env.local` file in the root directory and add your Supabase, LiveKit,
 ```env
 NEXT_PUBLIC_SUPABASE_URL=your-supabase-project-url
 NEXT_PUBLIC_SUPABASE_ANON_KEY=your-supabase-anon-key
+SUPABASE_SERVICE_ROLE_KEY=your-supabase-service-role-key
 STORAGE_ENCRYPTION_KEY=your-64-character-hex-aes-256-master-encryption-key
 LIVEKIT_API_KEY=your-livekit-api-key
 LIVEKIT_API_SECRET=your-livekit-api-secret
 NEXT_PUBLIC_LIVEKIT_URL=your-livekit-server-url
 NEXT_PUBLIC_ICE_SERVERS=[{"urls":"stun:stun.l.google.com:19302"}]
+UPSTASH_REDIS_REST_URL=your-upstash-redis-rest-url
+UPSTASH_REDIS_REST_TOKEN=your-upstash-redis-rest-token
 ```
 
 > [!TIP]
@@ -123,6 +132,8 @@ Run the SQL migration scripts in your Supabase SQL Editor in the following order
 16. Run [16_supabase_v4_security_hardening_patch.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/16_supabase_v4_security_hardening_patch.sql) (Function search path locks and API restriction).
 17. Run [17_supabase_v4_views_security_patch.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/17_supabase_v4_views_security_patch.sql) (Harden storage cleanup views with security invokers).
 18. Run [18_supabase_v5_phase15_migration.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/18_supabase_v5_phase15_migration.sql) (P2P direct transfer messaging type expansion).
+19. Run [19_admin_dashboard_setup.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/19_admin_dashboard_setup.sql) (Admin roles, visitor tracking, and `is_platform_admin()` helper).
+20. Run [20_fix_dm_conversation_creation.sql](file:///c:/Users/HP/Desktop/connect/supabase/migrations/20_fix_dm_conversation_creation.sql) (Atomic DM room provisioning RPC and non-recursive participant check).
 
 ### 4. Running Locally
 Start the local Next.js development server:

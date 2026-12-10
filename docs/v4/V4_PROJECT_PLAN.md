@@ -53,3 +53,12 @@ I added tools to give users absolute clarity on their storage economy.
 ### Phase 15: Hybrid P2P and Edge Caching (Completed and Deployed)
 * [x] Direct P2P File Sharing: Implement WebRTC Data Channels for direct file transfers when both users are online, bypassing the cloud Vault entirely for infinite, zero-cost sharing.
 * [x] Local Encrypted PWA Cache (IndexedDB): Cache heavy Vault files (4K videos/DSLR RAWs) locally after the first download to ensure instant re-loads and save egress bandwidth.
+
+### Phase 16: Admin Dashboard, Visitor Analytics & SEO (Completed and Deployed)
+* [x] Admin Role & Visitor Telemetry: Added `19_admin_dashboard_setup.sql` (`profiles.role`, `visitor_logs`, `public.is_platform_admin()`), `/admin`, `/api/admin/stats`, `/api/admin/health`, and rate-limited `/api/visitors/log`.
+* [x] Search Indexing & Middleware Optimization: Added `robots.ts`, `sitemap.ts`, `/login` metadata with `SoftwareApplication` JSON-LD, and excluded `/api/*` routes in `src/middleware.ts`.
+
+### Phase 17: DM Conversation Hardening & Intentional UI/UX Overhaul (Completed)
+* [x] Atomic DM Provisioning: Added `20_fix_dm_conversation_creation.sql` (`public.get_or_create_dm_conversation`, `public.is_conversation_participant`) and updated `DashboardUI.tsx` to resolve `403 Forbidden` errors for newly created accounts under strict `conversation_participants` RLS.
+* [x] Unified Obsidian/Graphite UI & Mobile Responsiveness: Consolidated all routes onto CSS tokens in `globals.css`, switched root shells to `dvh` with `.pb-safe` safe-area padding, eliminated overlapping video controls and mobile `38dvh` video overflow (`VideoCallV4.tsx`, `livekit-theme.css`), moved idle call triggers into the chat header, cleaned dead controls out of `ContactInfo.tsx`, fixed `SettingsUI` / `StorageProgressBar` quota rendering bugs, and modernized `AdminDashboard`, `VaultUI`, `DashboardUI`, and `PlatformTour` for 360px+ mobile viewports.
+* [x] Modern Web Platform Standards & Security Verification: Applied CSS `field-sizing: content` with `CSS.supports` fallback, IME-safe `Enter`-to-send, accessible `autoComplete` / `<label htmlFor>` semantics, standard scrollbar theming, and verified `32/32` checks in `scripts/security-audit.ts`, unit scripts, `tsc`, `eslint`, and `next build`.

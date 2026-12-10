@@ -37,7 +37,7 @@ export default async function VaultPage() {
   }
 
   return (
-    <main className="h-screen w-screen overflow-hidden bg-[#0d1117] text-white">
+    <main className="h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {personalVault ? (
         <VaultUI currentUser={{ id: user.id, email: user.email! }} vaultId={personalVault.id} />
       ) : (

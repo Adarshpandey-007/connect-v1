@@ -11,7 +11,7 @@ export default async function Home() {
   }
 
   return (
-    <main className="h-screen w-screen overflow-hidden bg-[#0d1117] text-white">
+    <main className="h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       <DashboardUI currentUser={{ id: user.id, email: user.email! }} />
     </main>
   );

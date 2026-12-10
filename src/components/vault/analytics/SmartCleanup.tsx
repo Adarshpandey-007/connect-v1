@@ -166,25 +166,25 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
   }
 
   return (
-    <div className="bg-[#161b22] border border-gray-800 rounded-2xl p-6 shadow-xl space-y-6">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 border-b border-gray-800 pb-4">
-        <div>
-          <h2 className="text-lg font-bold text-white flex items-center gap-2">
-            <Trash2 className="text-red-500 animate-pulse" size={20} />
+    <div className="bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-2xl p-4 sm:p-6 space-y-5">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[var(--border-subtle)] pb-4">
+        <div className="min-w-0">
+          <h2 className="text-base sm:text-lg font-semibold text-[var(--text-primary)] flex items-center gap-2">
+            <Trash2 className="text-red-400 shrink-0" size={18} />
             Smart Clean-up Toolkit
           </h2>
-          <p className="text-xs text-gray-400 mt-1">
+          <p className="text-xs text-[var(--text-secondary)] mt-1">
             Reclaim storage by removing duplicate assets, giant files, or long-dormant objects.
           </p>
         </div>
 
         {/* Action Controls */}
-        <div className="flex gap-2">
+        <div className="flex items-center gap-2 shrink-0">
           {getSelectedCount() > 0 && (
             <button
               onClick={handleBatchDelete}
               disabled={purging}
-              className="px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 transition duration-300 hover:scale-105 disabled:opacity-50"
+              className="min-h-10 px-4 py-2 bg-red-600 hover:bg-red-500 text-white rounded-xl text-xs font-semibold flex items-center gap-1.5 transition-colors disabled:opacity-50"
             >
               {purging ? (
                 <Loader2 size={14} className="animate-spin" />
@@ -196,68 +196,69 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
           )}
           <button
             onClick={fetchCandidates}
-            className="p-2 bg-gray-800 hover:bg-gray-700 text-gray-400 hover:text-white rounded-lg transition"
+            aria-label="Refresh cleanup candidates"
+            className="min-h-10 min-w-10 flex items-center justify-center bg-[var(--bg-elevated)] hover:bg-[#232c3d] border border-[var(--border-subtle)] text-slate-400 hover:text-white rounded-xl transition-colors"
             title="Refresh candidates"
           >
-            <RefreshCw size={14} />
+            <RefreshCw size={15} />
           </button>
         </div>
       </div>
 
       {/* Tabs */}
-      <div className="flex gap-1.5 bg-[#0d1117] p-1 rounded-xl border border-gray-800/80">
+      <div className="flex gap-1.5 bg-[var(--bg-canvas)] p-1 rounded-xl border border-[var(--border-subtle)] overflow-x-auto scrollbar-none">
         <button
           onClick={() => setActiveTab('duplicates')}
-          className={`flex-1 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition ${
+          className={`min-h-9 flex-1 shrink-0 whitespace-nowrap px-3 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
             activeTab === 'duplicates'
-              ? 'bg-[#161b22] text-white border border-gray-800 shadow-md'
-              : 'text-gray-400 hover:text-white'
+              ? 'bg-[var(--bg-elevated)] text-white border border-[var(--border-strong)]'
+              : 'text-slate-400 hover:text-white border border-transparent'
           }`}
         >
           <Files size={14} /> Duplicates
         </button>
         <button
           onClick={() => setActiveTab('stale')}
-          className={`flex-1 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition ${
+          className={`min-h-9 flex-1 shrink-0 whitespace-nowrap px-3 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
             activeTab === 'stale'
-              ? 'bg-[#161b22] text-white border border-gray-800 shadow-md'
-              : 'text-gray-400 hover:text-white'
+              ? 'bg-[var(--bg-elevated)] text-white border border-[var(--border-strong)]'
+              : 'text-slate-400 hover:text-white border border-transparent'
           }`}
         >
-          <Clock size={14} /> Stale (&gt;90 Days)
+          <Clock size={14} /> Stale (&gt;90d)
         </button>
         <button
           onClick={() => setActiveTab('large')}
-          className={`flex-1 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition ${
+          className={`min-h-9 flex-1 shrink-0 whitespace-nowrap px-3 py-2 text-xs font-semibold rounded-lg flex items-center justify-center gap-1.5 transition-colors ${
             activeTab === 'large'
-              ? 'bg-[#161b22] text-white border border-gray-800 shadow-md'
-              : 'text-gray-400 hover:text-white'
+              ? 'bg-[var(--bg-elevated)] text-white border border-[var(--border-strong)]'
+              : 'text-slate-400 hover:text-white border border-transparent'
           }`}
         >
-          <HardDrive size={14} /> Giant Files (&gt;50MB)
+          <HardDrive size={14} /> Large (&gt;50MB)
         </button>
       </div>
 
       {/* List Container */}
-      <div className="overflow-y-auto max-h-96 pr-2 custom-scrollbar">
+      <div className="overflow-y-auto max-h-96 pr-1 custom-scrollbar">
         {loading ? (
           <div className="flex items-center justify-center py-12">
-            <Loader2 className="animate-spin text-blue-500" size={32} />
+            <Loader2 className="animate-spin text-blue-500" size={30} />
           </div>
         ) : (
           <>
             {activeTab === 'duplicates' && (
               <div className="space-y-4">
                 {duplicates.length > 0 && (
-                  <div className="flex justify-between items-center text-xs">
+                  <div className="flex flex-wrap justify-between items-center gap-2 text-xs">
                     <button
                       onClick={selectDuplicatePurges}
-                      className="text-blue-400 hover:text-blue-300 font-medium transition"
+                      className="text-blue-400 hover:text-blue-300 font-medium transition-colors"
                     >
-                      💡 Select duplicates for 1-click clean
+                      Select duplicate copies
                     </button>
                     {getSelectedCount() > 0 && (
-                      <span className="text-gray-400 font-medium">
+                      <span className="text-[var(--text-secondary)] font-medium">
                         Reclaiming {formatSize(getDuplicateSelectedSize())}
                       </span>
                     )}
@@ -265,47 +266,51 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
                 )}
 
                 {duplicates.length === 0 ? (
-                  <div className="text-center py-12 text-gray-500 text-xs">
-                    No duplicate files found in your vault. SHA-256 matches are pristine!
+                  <div className="text-center py-12 text-[var(--text-muted)] text-xs">
+                    No duplicate files found in your vault.
                   </div>
                 ) : (
                   duplicates.map((group, idx) => (
-                    <div key={idx} className="bg-[#0d1117] border border-gray-800/60 rounded-xl p-4 space-y-3">
-                      <div className="flex justify-between items-center border-b border-gray-850 pb-2">
-                        <span className="text-xs font-semibold text-white truncate max-w-[200px]" title={group.file_names[0]}>
+                    <div key={idx} className="bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl p-3.5 space-y-2.5">
+                      <div className="flex justify-between items-center gap-2 border-b border-[var(--border-subtle)] pb-2 min-w-0">
+                        <span className="text-xs font-semibold text-white truncate min-w-0 flex-1" title={group.file_names[0]}>
                           {group.file_names[0]}
                         </span>
-                        <span className="text-[10px] text-amber-500 font-medium bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded flex items-center gap-1">
+                        <span className="shrink-0 text-[10px] text-amber-400 font-medium bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded flex items-center gap-1">
                           <AlertTriangle size={10} /> {group.duplicate_count} copies
                         </span>
                       </div>
 
-                      <div className="space-y-2">
+                      <div className="space-y-1.5">
                         {group.file_ids.map((id: string, fileIdx: number) => {
                           const isSelected = !!selectedIds[id]
                           return (
                             <div
                               key={id}
+                              role="checkbox"
+                              aria-checked={isSelected}
+                              tabIndex={0}
+                              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSelect(id); } }}
                               onClick={() => toggleSelect(id)}
-                              className={`flex items-center justify-between p-2 rounded-lg cursor-pointer transition text-xs border ${
+                              className={`flex items-center justify-between gap-3 p-2 rounded-lg cursor-pointer transition-colors text-xs border ${
                                 isSelected
-                                  ? 'bg-red-950/15 border-red-500/20 text-white'
-                                  : 'bg-[#161b22]/40 hover:bg-[#161b22]/80 border-transparent text-gray-300'
+                                  ? 'bg-red-950/20 border-red-500/30 text-white'
+                                  : 'bg-[var(--bg-surface)] hover:bg-[var(--bg-elevated)] border-transparent text-slate-300'
                               }`}
                             >
-                              <div className="flex items-center gap-2 truncate">
+                              <div className="flex items-center gap-2 min-w-0 flex-1">
                                 {isSelected ? (
-                                  <CheckSquare size={14} className="text-red-500 shrink-0" />
+                                  <CheckSquare size={14} className="text-red-400 shrink-0" />
                                 ) : (
-                                  <Square size={14} className="text-gray-600 shrink-0" />
+                                  <Square size={14} className="text-slate-500 shrink-0" />
                                 )}
                                 <span className="truncate">{group.file_urls[fileIdx].split('/').pop()}</span>
                               </div>
-                              <div className="flex items-center gap-3 shrink-0">
-                                <span className="font-mono text-[10px] text-gray-500">
+                              <div className="flex items-center gap-2.5 shrink-0">
+                                <span className="font-mono text-[10px] text-[var(--text-secondary)]">
                                   {formatSize(group.file_sizes[fileIdx])}
                                 </span>
-                                <span className="text-[9px] text-gray-600">
+                                <span className="text-[10px] text-[var(--text-muted)]">
                                   {fileIdx === 0 ? 'Original' : `Copy ${fileIdx}`}
                                 </span>
                               </div>
@@ -322,14 +327,14 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
             {activeTab === 'stale' && (
               <div className="space-y-2">
                 {staleFiles.length > 0 && (
-                  <div className="flex justify-between items-center text-xs mb-3">
+                  <div className="flex flex-wrap justify-between items-center gap-2 text-xs mb-3">
                     <div className="flex gap-2">
-                      <button onClick={() => selectAll(staleFiles)} className="text-gray-400 hover:text-white transition">Select All</button>
-                      <span className="text-gray-700">|</span>
-                      <button onClick={selectNone} className="text-gray-400 hover:text-white transition">Select None</button>
+                      <button onClick={() => selectAll(staleFiles)} className="text-slate-400 hover:text-white transition">Select All</button>
+                      <span className="text-slate-700">|</span>
+                      <button onClick={selectNone} className="text-slate-400 hover:text-white transition">Select None</button>
                     </div>
                     {getSelectedCount() > 0 && (
-                      <span className="text-gray-400 font-medium">
+                      <span className="text-[var(--text-secondary)] font-medium">
                         Reclaiming {formatSize(getSelectedSize(staleFiles))}
                       </span>
                     )}
@@ -337,7 +342,7 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
                 )}
 
                 {staleFiles.length === 0 ? (
-                  <div className="text-center py-12 text-gray-500 text-xs">
+                  <div className="text-center py-12 text-[var(--text-muted)] text-xs">
                     All vault files have been active or accessed within the last 90 days.
                   </div>
                 ) : (
@@ -346,24 +351,28 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
                     return (
                       <div
                         key={file.id}
+                        role="checkbox"
+                        aria-checked={isSelected}
+                        tabIndex={0}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSelect(file.id); } }}
                         onClick={() => toggleSelect(file.id)}
-                        className={`flex items-center justify-between p-3 bg-[#0d1117] border rounded-xl cursor-pointer transition text-xs ${
+                        className={`flex items-center justify-between gap-3 p-3 bg-[var(--bg-canvas)] border rounded-xl cursor-pointer transition-colors text-xs ${
                           isSelected
-                            ? 'bg-red-950/15 border-red-500/20 text-white'
-                            : 'border-gray-800 hover:border-gray-750 text-gray-300'
+                            ? 'bg-red-950/20 border-red-500/30 text-white'
+                            : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300'
                         }`}
                       >
-                        <div className="flex items-center gap-2 truncate">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
                           {isSelected ? (
-                            <CheckSquare size={14} className="text-red-500 shrink-0" />
+                            <CheckSquare size={14} className="text-red-400 shrink-0" />
                           ) : (
-                            <Square size={14} className="text-gray-600 shrink-0" />
+                            <Square size={14} className="text-slate-500 shrink-0" />
                           )}
                           <span className="truncate">{file.file_name}</span>
                         </div>
-                        <div className="flex items-center gap-3 shrink-0 font-mono text-[10px]">
-                          <span className="text-gray-500">{formatSize(file.size)}</span>
-                          <span className="text-amber-500/80">Untouched {Math.floor(file.dormant_duration.days || 90)}d</span>
+                        <div className="flex items-center gap-2.5 shrink-0 font-mono text-[10px]">
+                          <span className="text-[var(--text-secondary)]">{formatSize(file.size)}</span>
+                          <span className="text-amber-400">Untouched {Math.floor(file.dormant_duration.days || 90)}d</span>
                         </div>
                       </div>
                     )
@@ -375,14 +384,14 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
             {activeTab === 'large' && (
               <div className="space-y-2">
                 {largeFiles.length > 0 && (
-                  <div className="flex justify-between items-center text-xs mb-3">
+                  <div className="flex flex-wrap justify-between items-center gap-2 text-xs mb-3">
                     <div className="flex gap-2">
-                      <button onClick={() => selectAll(largeFiles)} className="text-gray-400 hover:text-white transition">Select All</button>
-                      <span className="text-gray-700">|</span>
-                      <button onClick={selectNone} className="text-gray-400 hover:text-white transition">Select None</button>
+                      <button onClick={() => selectAll(largeFiles)} className="text-slate-400 hover:text-white transition">Select All</button>
+                      <span className="text-slate-700">|</span>
+                      <button onClick={selectNone} className="text-slate-400 hover:text-white transition">Select None</button>
                     </div>
                     {getSelectedCount() > 0 && (
-                      <span className="text-gray-400 font-medium">
+                      <span className="text-[var(--text-secondary)] font-medium">
                         Reclaiming {formatSize(getSelectedSize(largeFiles))}
                       </span>
                     )}
@@ -390,7 +399,7 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
                 )}
 
                 {largeFiles.length === 0 ? (
-                  <div className="text-center py-12 text-gray-500 text-xs">
+                  <div className="text-center py-12 text-[var(--text-muted)] text-xs">
                     No individual files greater than 50MB detected.
                   </div>
                 ) : (
@@ -399,23 +408,27 @@ export default function SmartCleanup({ currentUser, vaultId, onCleanupComplete }
                     return (
                       <div
                         key={file.id}
+                        role="checkbox"
+                        aria-checked={isSelected}
+                        tabIndex={0}
+                        onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSelect(file.id); } }}
                         onClick={() => toggleSelect(file.id)}
-                        className={`flex items-center justify-between p-3 bg-[#0d1117] border rounded-xl cursor-pointer transition text-xs ${
+                        className={`flex items-center justify-between gap-3 p-3 bg-[var(--bg-canvas)] border rounded-xl cursor-pointer transition-colors text-xs ${
                           isSelected
-                            ? 'bg-red-950/15 border-red-500/20 text-white'
-                            : 'border-gray-800 hover:border-gray-750 text-gray-300'
+                            ? 'bg-red-950/20 border-red-500/30 text-white'
+                            : 'border-[var(--border-subtle)] hover:border-[var(--border-strong)] text-slate-300'
                         }`}
                       >
-                        <div className="flex items-center gap-2 truncate">
+                        <div className="flex items-center gap-2 min-w-0 flex-1">
                           {isSelected ? (
-                            <CheckSquare size={14} className="text-red-500 shrink-0" />
+                            <CheckSquare size={14} className="text-red-400 shrink-0" />
                           ) : (
-                            <Square size={14} className="text-gray-600 shrink-0" />
+                            <Square size={14} className="text-slate-500 shrink-0" />
                           )}
                           <span className="truncate">{file.file_name || file.file_url.split('/').pop()}</span>
                         </div>
                         <div className="flex items-center gap-3 shrink-0 font-mono text-[10px]">
-                          <span className="text-red-400 font-bold">{formatSize(file.size)}</span>
+                          <span className="text-red-400 font-semibold">{formatSize(file.size)}</span>
                         </div>
                       </div>
                     )

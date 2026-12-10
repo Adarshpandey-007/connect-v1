@@ -58,7 +58,7 @@ export default async function GroupVaultPage({ params }: { params: { id: string 
     .single()
 
   return (
-    <main className="h-screen w-screen overflow-hidden bg-[#0d1117] text-white">
+    <main className="h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {groupVault ? (
         <VaultUI 
           currentUser={{ id: user.id, email: user.email! }} 

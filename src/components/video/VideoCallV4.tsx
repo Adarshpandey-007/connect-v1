@@ -1,12 +1,11 @@
 'use client'
 
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, forwardRef, useImperativeHandle } from 'react'
 import { createClient } from '@/lib/supabase/client'
 import {
   LiveKitRoom,
   VideoConference,
   RoomAudioRenderer,
-  useRoomContext,
 } from '@livekit/components-react'
 import '@livekit/components-styles'
 import '@/styles/livekit-theme.css'
@@ -14,13 +13,13 @@ import {
   Video,
   VideoOff,
   PhoneOff,
-  Phone,
   Loader2,
   Users,
   AlertTriangle,
-  Camera,
+  X,
 } from 'lucide-react'
 import toast from 'react-hot-toast'
+import type { VideoCallHandle } from './VideoCallSwitch'
 
 // ─── Types ───────────────────────────────────────────────────────────
 interface VideoCallV4Props {
@@ -155,15 +154,16 @@ async function requestMediaPermissions(): Promise<{
 }
 
 // ─── Main Component ──────────────────────────────────────────────────
-export default function VideoCallV4({
+export default forwardRef<VideoCallHandle, VideoCallV4Props>(function VideoCallV4({
   currentUser,
   partnerName,
   conversationId,
   isGroup = false,
   groupId,
   onCallStateChange,
-}: VideoCallV4Props) {
+}, ref) {
   const [callPhase, setCallPhase] = useState<CallPhase>('idle')
+  const callPhaseRef = useRef<CallPhase>('idle')
   const [supabase] = useState(() => createClient())
   const channelRef = useRef<any>(null)
   const ringtoneRef = useRef<HTMLAudioElement | null>(null)
@@ -186,7 +186,8 @@ export default function VideoCallV4({
 
   // ─── Lifecycle: Notify parent of call state ────────────────────
   useEffect(() => {
-    onCallStateChange?.(callPhase === 'active')
+    callPhaseRef.current = callPhase
+    onCallStateChange?.(callPhase === 'connecting' || callPhase === 'active')
   }, [callPhase, onCallStateChange])
 
   // ─── Ringtone ──────────────────────────────────────────────────
@@ -255,6 +256,7 @@ export default function VideoCallV4({
           case 'call-end':
             stopRinging()
             if (!isGroup) {
+              callPhaseRef.current = 'idle'
               setCallPhase('idle')
               clearToken()
               toast(`${partnerName} ended the call.`)
@@ -315,6 +317,14 @@ export default function VideoCallV4({
     // Step 4: Transition to connecting
     setCallPhase('connecting')
   }
+
+  useImperativeHandle(ref, () => ({
+    startCall: () => {
+      if (callPhaseRef.current === 'idle') {
+        void initiateCall()
+      }
+    },
+  }))
 
   const acceptCall = async () => {
     stopRinging()
@@ -386,8 +396,11 @@ export default function VideoCallV4({
   }
 
   const handleDisconnected = () => {
-    setCallPhase('idle')
-    clearToken()
+    if (callPhaseRef.current !== 'idle') {
+      endCall()
+    } else {
+      clearToken()
+    }
   }
 
   const handleError = (error: Error) => {
@@ -420,123 +433,97 @@ export default function VideoCallV4({
     }
   }
 
-  // ─── Render: Idle / Incoming Call Bar ──────────────────────────
+  // ─── Render: Idle (Zero-Distraction: trigger lives in Chat header) ───
+  if (callPhase === 'idle' && !permissionError) {
+    return null
+  }
+
+  // ─── Render: Permission Error / Incoming / Ringing Bar ────────────
   if (callPhase === 'idle' || callPhase === 'incoming' || callPhase === 'ringing') {
     return (
-      <div className="w-full mb-0 relative">
-        <div
-          className={`bg-[#161b22] border rounded-xl p-3 sm:p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 sm:gap-0 transition-colors ${
-            callPhase === 'incoming'
-              ? 'border-blue-500 bg-blue-900/10 animate-pulse'
-              : 'border-gray-800'
-          }`}
-        >
-          <div className="flex items-center gap-3 w-full sm:w-auto">
-            <div
-              className={`p-1.5 sm:p-2 rounded-full ${
-                callPhase === 'incoming'
-                  ? 'bg-blue-600 text-white animate-bounce'
-                  : 'bg-gray-800 text-blue-400'
-              }`}
-            >
-              {isGroup ? (
-                <Users size={18} className="sm:w-[20px] sm:h-[20px]" />
+      <div className="w-full">
+        {(callPhase === 'incoming' || callPhase === 'ringing') && (
+          <div
+            className={`border-b px-3 sm:px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5 transition-colors ${
+              callPhase === 'incoming'
+                ? 'bg-blue-950/40 border-blue-500/40'
+                : 'bg-[var(--bg-surface)] border-[var(--border-subtle)]'
+            }`}
+          >
+            <div className="flex items-center gap-2.5 min-w-0 flex-1">
+              <div
+                className={`h-9 w-9 rounded-lg flex items-center justify-center shrink-0 ${
+                  callPhase === 'incoming'
+                    ? 'bg-blue-600 text-white'
+                    : 'bg-[var(--bg-elevated)] text-blue-400 border border-[var(--border-subtle)]'
+                }`}
+              >
+                {isGroup ? <Users size={18} /> : <Video size={18} />}
+              </div>
+              <div className="min-w-0">
+                <p className="text-[var(--text-primary)] font-medium text-sm truncate">
+                  {callPhase === 'incoming'
+                    ? isGroup
+                      ? 'Incoming group call'
+                      : `Incoming call from ${partnerName}`
+                    : `Calling ${partnerName}...`}
+                </p>
+                <p className="text-xs text-[var(--text-secondary)] truncate">
+                  {callPhase === 'incoming' ? 'Tap accept to join with audio & video' : 'Waiting for answer'}
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0 w-full sm:w-auto justify-end">
+              {callPhase === 'incoming' ? (
+                <>
+                  <button
+                    onClick={rejectCall}
+                    className="flex-1 sm:flex-none min-h-10 bg-red-500/15 hover:bg-red-500/25 text-red-400 border border-red-500/30 px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors"
+                  >
+                    Decline
+                  </button>
+                  <button
+                    onClick={acceptCall}
+                    className="flex-1 sm:flex-none min-h-10 bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors"
+                  >
+                    Accept
+                  </button>
+                </>
               ) : (
-                <Video size={18} className="sm:w-[20px] sm:h-[20px]" />
+                <button
+                  onClick={endCall}
+                  className="min-h-10 bg-red-600 hover:bg-red-500 text-white px-4 py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-2"
+                >
+                  <PhoneOff size={15} />
+                  Cancel
+                </button>
               )}
-            </div>
-            <div className="flex-1">
-              <h3 className="text-white font-medium text-xs sm:text-sm flex items-center gap-2">
-                {callPhase === 'incoming'
-                  ? isGroup
-                    ? 'Incoming Group Call'
-                    : `Incoming call from ${partnerName}`
-                  : callPhase === 'ringing'
-                    ? `Calling ${partnerName}...`
-                    : isGroup
-                      ? 'Group Video Call'
-                      : 'Secure Video Link'}
-                <span className="w-1.5 h-1.5 sm:w-2 sm:h-2 rounded-full bg-green-500 animate-pulse" />
-              </h3>
-              <div className="text-[10px] sm:text-xs text-gray-500 mt-1">
-                SFU-powered • Supports 50+ participants
-              </div>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-            {callPhase === 'incoming' ? (
-              <div className="flex w-full gap-2">
-                <button
-                  onClick={rejectCall}
-                  className="flex-1 sm:flex-none bg-red-600/20 hover:bg-red-600/40 text-red-500 px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors"
-                >
-                  Decline
-                </button>
-                <button
-                  onClick={acceptCall}
-                  className="flex-1 sm:flex-none bg-green-600 hover:bg-green-700 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors shadow-lg shadow-green-900/20"
-                >
-                  Accept
-                </button>
-              </div>
-            ) : callPhase === 'ringing' ? (
-              <button
-                onClick={endCall}
-                className="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2"
-              >
-                <PhoneOff size={14} />
-                Cancel
-              </button>
-            ) : (
-              <button
-                onClick={initiateCall}
-                className="w-full sm:w-auto justify-center bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 py-1.5 sm:py-2 rounded-lg text-xs sm:text-sm font-medium transition-colors flex items-center gap-2 shadow-lg shadow-blue-900/20"
-              >
-                <Phone size={14} className="sm:w-[16px] sm:h-[16px]" />
-                <span className="hidden sm:inline">
-                  {isGroup ? 'Join Call' : `Call ${partnerName}`}
-                </span>
-                <span className="sm:hidden">Call</span>
-              </button>
-            )}
-          </div>
-        </div>
-
-        {/* Permission error banner */}
-        {permissionError && (
-          <div className="mt-2 bg-red-900/20 border border-red-800 rounded-lg p-3 flex items-start gap-2">
-            <AlertTriangle size={16} className="text-red-400 mt-0.5 shrink-0" />
-            <div>
-              <p className="text-red-400 text-xs font-medium">{permissionError}</p>
-              <p className="text-red-400/70 text-[10px] mt-1">
-                On mobile: Go to Settings → Apps → Connect → Permissions → enable Camera & Microphone.
-              </p>
             </div>
           </div>
         )}
-      </div>
-    )
-  }
 
-  // ─── Render: Requesting Permissions ────────────────────────────
-  if (callPhase === 'requesting-permissions') {
-    return (
-      <div className="w-full h-full flex flex-col relative">
-        <div className="relative bg-black md:rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center flex-1 h-full md:border border-gray-800 min-h-[300px]">
-          <div className="flex flex-col items-center justify-center text-center px-6">
-            <div className="relative mb-4">
-              <Camera size={40} className="text-blue-400" />
-              <Loader2 size={20} className="text-blue-500 animate-spin absolute -bottom-1 -right-1" />
+        {/* Permission error banner */}
+        {permissionError && (
+          <div className="bg-red-950/30 border-b border-red-800/50 px-3 sm:px-4 py-2.5 flex items-start justify-between gap-3">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <AlertTriangle size={16} className="text-red-400 mt-0.5 shrink-0" />
+              <div className="min-w-0">
+                <p className="text-red-300 text-xs font-medium">{permissionError}</p>
+                <p className="text-red-400/80 text-[11px] mt-0.5">
+                  Check site permissions in your browser address bar to allow Camera &amp; Microphone.
+                </p>
+              </div>
             </div>
-            <p className="text-white font-medium animate-pulse">
-              Requesting camera & microphone access...
-            </p>
-            <p className="text-gray-400 text-xs mt-2 max-w-xs">
-              Please tap &quot;Allow&quot; when your browser asks for permission. This is required to make video calls.
-            </p>
+            <button
+              onClick={() => setPermissionError(null)}
+              aria-label="Dismiss permission error"
+              className="text-red-400 hover:text-red-200 p-1 rounded-lg shrink-0"
+            >
+              <X size={16} />
+            </button>
           </div>
-        </div>
+        )}
       </div>
     )
   }
@@ -544,21 +531,27 @@ export default function VideoCallV4({
   // ─── Render: Connecting (waiting for token) ────────────────────
   if (callPhase === 'connecting' && (!token || tokenLoading)) {
     return (
-      <div className="w-full h-full flex flex-col relative">
-        <div className="relative bg-black md:rounded-2xl overflow-hidden shadow-2xl flex items-center justify-center flex-1 h-full md:border border-gray-800 min-h-[300px]">
-          <div className="flex flex-col items-center justify-center">
-            <Loader2 size={40} className="text-blue-500 animate-spin mb-4" />
-            <p className="text-white font-medium animate-pulse">
-              {tokenLoading ? 'Securing connection...' : 'Preparing call...'}
+      <div className="w-full h-full flex flex-col relative min-h-0">
+        <div className="relative bg-black overflow-hidden flex items-center justify-center flex-1 h-full p-4">
+          <div className="flex flex-col items-center justify-center text-center">
+            <Loader2 size={32} className="text-blue-500 animate-spin mb-3" />
+            <p className="text-[var(--text-primary)] font-medium text-sm">
+              {tokenLoading ? 'Securing call room...' : 'Connecting...'}
             </p>
             {!mediaGrants.video && mediaGrants.audio && (
-              <p className="text-yellow-400/80 text-xs mt-2 flex items-center gap-1">
+              <p className="text-amber-400/90 text-xs mt-1.5 flex items-center gap-1">
                 <VideoOff size={12} /> Audio-only mode (camera unavailable)
               </p>
             )}
             {tokenError && (
-              <p className="text-red-400 text-sm mt-2">{tokenError}</p>
+              <p className="text-red-400 text-xs mt-2">{tokenError}</p>
             )}
+            <button
+              onClick={endCall}
+              className="mt-4 min-h-10 bg-red-600/90 hover:bg-red-600 text-white px-4 py-2 rounded-lg text-xs font-medium transition-colors flex items-center gap-1.5"
+            >
+              <PhoneOff size={14} /> Cancel
+            </button>
           </div>
         </div>
       </div>
@@ -568,7 +561,7 @@ export default function VideoCallV4({
   // ─── Render: Active Call (LiveKit Room) ─────────────────────────
   if ((callPhase === 'connecting' || callPhase === 'active') && token) {
     return (
-      <div className="w-full h-full flex flex-col relative min-h-[500px]">
+      <div className="w-full h-full flex flex-col relative min-h-0">
         <LiveKitRoom
           video={mediaGrants.video}
           audio={mediaGrants.audio}
@@ -581,40 +574,17 @@ export default function VideoCallV4({
           data-lk-theme="default"
           style={{
             height: '100%',
-            borderRadius: '1rem',
+            width: '100%',
             overflow: 'hidden',
           }}
         >
-          {/* Full video conference UI with grid, controls, etc. */}
+          {/* LiveKit VideoConference includes responsive grid + ControlBar with Leave */}
           <VideoConference />
-          {/* Ensures remote audio is rendered even if video is hidden */}
           <RoomAudioRenderer />
-          {/* Custom disconnect button overlay */}
-          <CustomEndCallButton onEndCall={endCall} />
         </LiveKitRoom>
       </div>
     )
   }
 
   return null
-}
-
-// ─── Custom End Call Button ────────────────────────────────────────
-function CustomEndCallButton({ onEndCall }: { onEndCall: () => void }) {
-  const room = useRoomContext()
-
-  const handleEnd = () => {
-    room.disconnect()
-    onEndCall()
-  }
-
-  return (
-    <button
-      onClick={handleEnd}
-      className="absolute bottom-6 left-1/2 -translate-x-1/2 z-50 p-3 bg-red-600 hover:bg-red-700 text-white rounded-full transition-all duration-300 hover:scale-110 shadow-lg shadow-red-900/50"
-      title="End Call"
-    >
-      <PhoneOff size={20} />
-    </button>
-  )
-}
+})

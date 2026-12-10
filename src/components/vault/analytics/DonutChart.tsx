@@ -72,6 +72,8 @@ export default function DonutChart({
   return (
     <div className="relative inline-flex items-center justify-center">
       <svg
+        role="img"
+        aria-label={`Storage usage chart totaling ${formatBytes(totalBytes)}`}
         width={size}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
@@ -83,7 +85,7 @@ export default function DonutChart({
           cy={center}
           r={radius}
           fill="none"
-          stroke="#21262d"
+          stroke="#192130"
           strokeWidth={strokeWidth}
         />
 
@@ -99,12 +101,11 @@ export default function DonutChart({
             strokeWidth={strokeWidth}
             strokeDasharray={animated ? arc.dashArray : `0 ${circumference}`}
             strokeDashoffset="0"
-            strokeLinecap="round"
+            strokeLinecap="butt"
             transform={`rotate(${arc.rotation} ${center} ${center})`}
-            className="transition-all duration-1000 ease-out"
+            className="transition-all duration-700 ease-out"
             style={{
-              transitionDelay: `${i * 150}ms`,
-              filter: `drop-shadow(0 0 6px ${arc.color}40)`,
+              transitionDelay: `${i * 120}ms`,
             }}
           />
         ))}

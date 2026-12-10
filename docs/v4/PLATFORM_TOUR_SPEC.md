@@ -21,7 +21,7 @@ src/components/login/
 ### Key Architectural Benefits:
 1. **Component-Scoped States:** Interactive sandboxes (WebRTC, PostgreSQL RLS, PWA Interceptor, E2EE vault) isolate states to their respective sub-components, avoiding parent overlay re-renders.
 2. **Zero Layout Shifts:** CSS properties are rigorously sized to prevent dimension jumps when toggling tabs.
-3. **Dark IDE Design Tokens:** Utilizes curated HSL background glows and typography consistent with the main messaging application.
+3. **Obsidian/Graphite Design Tokens:** Uses the unified CSS surface tokens (`--bg-canvas`, `--bg-surface`, `--border-subtle`) and typography consistent with the main messaging application.
 
 ---
 

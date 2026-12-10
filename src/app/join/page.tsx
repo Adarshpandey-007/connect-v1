@@ -1,4 +1,4 @@
-import { ArrowRight, Sparkles, Shield, Zap } from 'lucide-react'
+import { ArrowRight, Shield, Zap, Users } from 'lucide-react'
 import Link from 'next/link'
 
 export const metadata = {
@@ -11,41 +11,39 @@ export default async function JoinPage({
 }: {
   searchParams: Promise<{ ref?: string }>
 }) {
-  const resolvedParams = await searchParams;
-  const referrer = resolvedParams?.ref || 'A friend';
+  const resolvedParams = await searchParams
+  const referrer = resolvedParams?.ref || 'A friend'
 
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#0d1117] text-white p-4">
-      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-blue-900/20 via-[#0d1117] to-[#0d1117]"></div>
-      
-      <div className="relative z-10 w-full max-w-md">
-        <div className="mb-8 text-center">
-          <div className="mx-auto mb-6 flex h-20 w-20 items-center justify-center rounded-2xl bg-gradient-to-tr from-blue-600 to-purple-600 shadow-[0_0_40px_rgba(37,99,235,0.3)]">
-            <Sparkles size={40} className="text-white" />
+    <main className="relative flex min-h-dvh flex-col items-center justify-center bg-[var(--bg-canvas)] text-[var(--text-primary)] p-4 pb-safe overflow-hidden">
+      <div className="w-full max-w-md relative z-10">
+        <div className="mb-7 text-center">
+          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-blue-500/10 border border-blue-500/20 text-blue-400">
+            <Users size={30} />
           </div>
-          <h1 className="mb-3 text-3xl font-bold tracking-tight">You've been invited!</h1>
-          <p className="text-lg text-gray-400">
-            <span className="font-semibold text-white">@{referrer}</span> wants to connect with you on a secure, private platform.
+          <h1 className="mb-2.5 text-2xl sm:text-3xl font-bold tracking-tight">You&apos;ve been invited</h1>
+          <p className="text-base text-[var(--text-secondary)]">
+            <span className="font-semibold text-white break-all">@{referrer}</span> wants to connect with you on a secure, private platform.
           </p>
         </div>
 
-        <div className="mb-8 space-y-4 rounded-2xl border border-gray-800 bg-[#161b22]/80 p-6 backdrop-blur-xl">
-          <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-blue-500/10 text-blue-400">
-              <Shield size={20} />
+        <div className="mb-7 space-y-4 rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-5 sm:p-6">
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-500/10 text-blue-400 border border-blue-500/20">
+              <Shield size={18} />
             </div>
-            <div>
-              <h3 className="font-medium text-white">Private & Secure</h3>
-              <p className="text-sm text-gray-400">Peer-to-peer 1-on-1 chats and calls.</p>
+            <div className="min-w-0">
+              <h2 className="font-medium text-sm text-[var(--text-primary)]">Private &amp; Secure</h2>
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)]">Isolated 1-on-1 chats, calls, and shared vaults.</p>
             </div>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-purple-500/10 text-purple-400">
-              <Zap size={20} />
+          <div className="flex items-center gap-3.5">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
+              <Zap size={18} />
             </div>
-            <div>
-              <h3 className="font-medium text-white">Lightning Fast</h3>
-              <p className="text-sm text-gray-400">Real-time sync with no delays.</p>
+            <div className="min-w-0">
+              <h2 className="font-medium text-sm text-[var(--text-primary)]">Direct &amp; Real-Time</h2>
+              <p className="text-xs sm:text-sm text-[var(--text-secondary)]">SFU video calls and peer-to-peer file sharing.</p>
             </div>
           </div>
         </div>
@@ -53,15 +51,18 @@ export default async function JoinPage({
         <div className="space-y-4">
           <Link 
             href="/login" 
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-4 font-semibold text-white transition hover:bg-blue-500 hover:shadow-[0_0_20px_rgba(37,99,235,0.4)]"
+            className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-500"
           >
-            Accept Invitation <ArrowRight size={20} />
+            Accept Invitation <ArrowRight size={18} />
           </Link>
-          <p className="text-center text-sm text-gray-500">
-            Already have an account? <Link href="/login" className="text-blue-400 hover:underline">Sign in</Link>
+          <p className="text-center text-sm text-[var(--text-secondary)]">
+            Already have an account?{' '}
+            <Link href="/login" className="inline-flex min-h-10 items-center px-1 text-blue-400 hover:underline font-medium">
+              Sign in
+            </Link>
           </p>
         </div>
       </div>
-    </div>
+    </main>
   )
 }

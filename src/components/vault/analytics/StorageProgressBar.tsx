@@ -9,46 +9,56 @@ interface StorageProgressBarProps {
 
 export default function StorageProgressBar({ usedBytes, quotaBytes }: StorageProgressBarProps) {
   const [width, setWidth] = useState(0)
-  const percent = Math.min((usedBytes / quotaBytes) * 100, 100)
-  
+  const isUnlimited = !Number.isFinite(quotaBytes) || quotaBytes <= 0
+  const percent = isUnlimited ? 100 : Math.min((usedBytes / quotaBytes) * 100, 100)
+
   useEffect(() => {
     const timer = setTimeout(() => setWidth(percent), 100)
     return () => clearTimeout(timer)
   }, [percent])
 
   const getBarColor = () => {
-    if (percent > 90) return 'bg-red-500 shadow-red-500/30'
-    if (percent > 70) return 'bg-amber-500 shadow-amber-500/30'
-    return 'bg-blue-500 shadow-blue-500/30'
+    if (isUnlimited) return 'bg-emerald-500'
+    if (percent > 90) return 'bg-red-500'
+    if (percent > 70) return 'bg-amber-500'
+    return 'bg-blue-500'
   }
 
   const formatBytes = (bytes: number): string => {
-    if (bytes === 0) return '0 B'
+    if (!Number.isFinite(bytes)) return 'Unlimited'
+    if (bytes <= 0) return '0 B'
     const k = 1024
     const sizes = ['B', 'KB', 'MB', 'GB', 'TB']
-    const i = Math.floor(Math.log(bytes) / Math.log(k))
+    const i = Math.min(Math.floor(Math.log(bytes) / Math.log(k)), sizes.length - 1)
     return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`
   }
 
   return (
     <div className="w-full">
-      <div className="flex justify-between items-center mb-2">
-        <span className="text-sm text-gray-300 font-medium">
+      <div className="flex justify-between items-center gap-2 mb-2">
+        <span className="text-sm text-[var(--text-primary)] font-medium truncate">
           {formatBytes(usedBytes)} used
         </span>
-        <span className="text-sm text-gray-500">
-          of {formatBytes(quotaBytes)}
+        <span className="text-xs sm:text-sm text-[var(--text-secondary)] shrink-0">
+          {isUnlimited ? 'Unlimited (BYOS)' : `of ${formatBytes(quotaBytes)}`}
         </span>
       </div>
-      <div className="h-3 bg-[#21262d] rounded-full overflow-hidden">
+      <div
+        role="progressbar"
+        aria-label="Storage quota usage"
+        aria-valuenow={isUnlimited ? 0 : Math.round(percent)}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        className="h-2.5 bg-[var(--bg-elevated)] rounded-full overflow-hidden"
+      >
         <div
-          className={`h-full rounded-full transition-all duration-1000 ease-out shadow-lg ${getBarColor()}`}
+          className={`h-full rounded-full transition-all duration-700 ease-out ${getBarColor()}`}
           style={{ width: `${width}%` }}
         />
       </div>
-      {percent > 90 && (
-        <p className="text-xs text-red-400 mt-2 flex items-center gap-1">
-          ⚠️ Storage nearly full — consider running Smart Clean-up
+      {!isUnlimited && percent > 90 && (
+        <p className="text-xs text-red-400 mt-2">
+          Storage nearly full — consider running Smart Clean-up.
         </p>
       )}
     </div>

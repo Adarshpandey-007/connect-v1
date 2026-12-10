@@ -2,12 +2,12 @@
 
 import { useEffect, useState, useRef } from 'react'
 import { createClient } from '@/lib/supabase/client'
-import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, LogOut, User as UserIcon, ArrowLeft, Check, CheckCheck, ArrowDown, Lock, Unlock, Key, Zap, FileText, File as FileIcon, UploadCloud, Download } from 'lucide-react'
+import { Send, Image as ImageIcon, Mic, Square, Loader2, Trash2, Smile, Clock, AlertCircle, ArrowLeft, Check, CheckCheck, ArrowDown, Lock, Unlock, Key, Zap, FileText, File as FileIcon, UploadCloud, Download, Video, Info } from 'lucide-react'
 import { useRouter } from 'next/navigation'
 import { deriveRoomKey, encryptMessage, decryptMessage } from '@/lib/security/crypto'
 import { getCachedFile, encryptAndCacheFile } from '@/lib/cache/vault-cache'
 import toast from 'react-hot-toast'
-import VideoCallSwitch from '../video/VideoCallSwitch'
+import VideoCallSwitch, { type VideoCallHandle } from '../video/VideoCallSwitch'
 import GroupInfo from '../group/GroupInfo'
 import ContactInfo from './ContactInfo'
 import EmojiPicker from 'emoji-picker-react'
@@ -694,8 +694,19 @@ export default function Chat({
   const lastMessageTimeRef = useRef<string | null>(null)
   const retryTimeoutRef = useRef<NodeJS.Timeout | null>(null)
   const autoReconnectRef = useRef(autoReconnect)
+  const videoCallRef = useRef<VideoCallHandle>(null)
+  const [popoverWidth, setPopoverWidth] = useState(320)
 
-  const startVideoCall = () => setIsCallActive(true)
+  const startVideoCall = () => videoCallRef.current?.startCall()
+
+  useEffect(() => {
+    const updateWidth = () => {
+      setPopoverWidth(Math.min(340, Math.max(240, window.innerWidth - 32)))
+    }
+    updateWidth()
+    window.addEventListener('resize', updateWidth)
+    return () => window.removeEventListener('resize', updateWidth)
+  }, [])
 
   useEffect(() => {
     autoReconnectRef.current = autoReconnect
@@ -1182,7 +1193,7 @@ export default function Chat({
     setNewMessage('') // Optimistically clear input UI
     setShowEmojiPicker(false)
     setShowGifPicker(false)
-    if (textareaRef.current) {
+    if (textareaRef.current && !(typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content'))) {
       textareaRef.current.style.height = 'auto'
     }
 
@@ -1465,8 +1476,8 @@ export default function Chat({
     if (msg.type === 'file' && msg.file_url) {
       const isPdf = /\.pdf$/i.test(msg.content)
       return (
-        <div className="flex flex-col gap-2 mt-1 border border-slate-700/50 bg-[#1f2c34]/80 hover:bg-[#202c33] rounded-xl p-3 max-w-[280px] transition-all duration-200 animate-fade-in">
-          <div className="flex items-center gap-3">
+        <div className="flex flex-col gap-2 mt-1 border border-[var(--border-subtle)] bg-[var(--bg-surface)] rounded-xl p-3 w-full max-w-[260px] sm:max-w-[280px] transition-colors">
+          <div className="flex items-center gap-3 min-w-0">
             <div className={`h-10 w-10 rounded-lg flex items-center justify-center border shrink-0 ${
               isPdf 
                 ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' 
@@ -1474,20 +1485,20 @@ export default function Chat({
             }`}>
               <FileText size={20} />
             </div>
-            <div className="flex-grow min-w-0">
-              <p className="text-xs font-semibold text-white truncate" title={msg.content}>{msg.content}</p>
-              <p className="text-[10px] text-gray-400 mt-0.5">Cloud Attachment</p>
+            <div className="flex-1 min-w-0">
+              <p className="text-xs font-semibold text-[var(--text-primary)] truncate" title={msg.content}>{msg.content}</p>
+              <p className="text-[11px] text-[var(--text-secondary)] mt-0.5">Cloud Attachment</p>
             </div>
           </div>
-          <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-700/40">
-            <span className="text-[9px] text-gray-500 font-medium font-mono">Cloud Storage</span>
+          <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+            <span className="text-[10px] text-[var(--text-muted)] font-medium font-mono">Cloud Storage</span>
             <a
               href={msg.file_url}
               target="_blank"
               rel="noopener noreferrer"
-              className="bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/20 font-bold text-[10px] px-3 py-1 rounded-full transition-colors flex items-center gap-1 cursor-pointer"
+              className="min-h-8 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold text-xs px-3 py-1 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <Download size={10} /> Download
+              <Download size={12} /> Download
             </a>
           </div>
         </div>
@@ -1513,16 +1524,17 @@ export default function Chat({
     }
     if (msg.type === 'audio' && msg.file_url) {
       return (
-        <div className="mt-1 flex items-center gap-2">
-          <audio controls src={msg.file_url} className="h-8 w-48 custom-audio" />
+        <div className="mt-1 flex items-center">
+          <audio controls src={msg.file_url} className="h-9 w-full min-w-[210px] max-w-[260px] custom-audio" />
         </div>
       )
     }
     return <div className="text-[15px]">{parseTextWithLinks(msg.content)}</div>
   }
 
-  // Handle textarea auto-resize
+  // Handle textarea auto-resize fallback when CSS field-sizing: content is unsupported
   const adjustTextareaHeight = () => {
+    if (typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content')) return
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto'
       textareaRef.current.style.height = `${Math.min(textareaRef.current.scrollHeight, 120)}px`
@@ -1553,8 +1565,14 @@ export default function Chat({
   const handleKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) {
       e.preventDefault()
+
+      // Prevent premature send while confirming an IME composition (including Safari keyCode 229)
+      if (e.nativeEvent.isComposing || e.keyCode === 229) {
+        return
+      }
+
       sendMessage(e as unknown as React.FormEvent)
-      if (textareaRef.current) {
+      if (textareaRef.current && !(typeof CSS !== 'undefined' && CSS.supports?.('field-sizing', 'content'))) {
         textareaRef.current.style.height = 'auto'
       }
     }
@@ -1564,8 +1582,8 @@ export default function Chat({
     setNewMessage(prev => prev + emojiObj.emoji)
   }
 
-  const handleToggleAutoReconnect = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const isChecked = e.target.checked;
+  const toggleAutoReconnect = () => {
+    const isChecked = !autoReconnect;
     setAutoReconnect(isChecked);
     if (isChecked && connectionStatus === 'disconnected') {
       setReconnectTrigger(p => p + 1);
@@ -1578,34 +1596,35 @@ export default function Chat({
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`flex w-full h-[100dvh] md:h-[90vh] ${isCallActive ? 'flex-col md:flex-row gap-0 md:gap-4' : 'flex-col'} relative`}
+      className={`flex w-full h-dvh md:h-[calc(100dvh-2rem)] ${isCallActive ? 'flex-col md:flex-row gap-0 md:gap-4' : 'flex-col'} relative`}
     >
       {/* Drag & Drop Visual Overlay */}
       {isDragging && (
-        <div className="absolute inset-0 bg-slate-950/70 backdrop-blur-xl flex items-center justify-center p-6 z-50 pointer-events-none transition-all duration-500 ease-out animate-fade-in">
-          <div className="bg-slate-900/80 border border-violet-500/25 backdrop-blur-2xl p-10 rounded-3xl shadow-[0_0_80px_-10px_rgba(139,92,246,0.3)] flex flex-col items-center justify-center text-center max-w-sm transform scale-100 transition-transform duration-500 ease-out animate-scale-up border-dashed border-2">
-            <div className="h-16 w-16 bg-violet-600/10 rounded-2xl flex items-center justify-center text-violet-400 border border-violet-500/30 mb-4 shadow-[0_0_20px_0_rgba(139,92,246,0.2)] animate-pulse">
-              <UploadCloud size={32} className="animate-bounce" />
+        <div className="absolute inset-0 bg-[#0b0f17]/85 backdrop-blur-md flex items-center justify-center p-6 z-50 pointer-events-none animate-fade-in">
+          <div className="bg-[var(--bg-surface)] border-2 border-dashed border-blue-500/50 p-8 rounded-2xl flex flex-col items-center justify-center text-center max-w-sm animate-scale-up">
+            <div className="h-14 w-14 bg-blue-500/10 rounded-xl flex items-center justify-center text-blue-400 border border-blue-500/20 mb-4">
+              <UploadCloud size={28} />
             </div>
-            <h3 className="text-white font-bold text-xl tracking-tight">Drop your file here</h3>
-            <p className="text-gray-400 text-xs mt-2 px-4">
-              Share files securely directly from your local browser vault.
+            <h3 className="text-[var(--text-primary)] font-semibold text-lg">Drop file to share</h3>
+            <p className="text-[var(--text-secondary)] text-xs mt-1.5 px-2">
+              Encrypted in transit and stored in your connected Vault or sent directly P2P.
             </p>
             {!isGroup && isPartnerOnline ? (
-              <div className="mt-5 px-3 py-1.5 bg-violet-500/10 border border-violet-500/20 rounded-full flex items-center gap-1.5 text-violet-400 text-[10px] font-bold uppercase tracking-wider shadow-[0_0_15px_rgba(139,92,246,0.1)]">
-                <Zap size={12} className="animate-pulse" /> P2P Link Active (Zero Cost)
+              <div className="mt-4 px-3 py-1 bg-emerald-500/10 border border-emerald-500/20 rounded-full flex items-center gap-1.5 text-emerald-400 text-xs font-medium">
+                <Zap size={12} /> Direct P2P Ready
               </div>
             ) : (
-              <div className="mt-5 px-3 py-1.5 bg-blue-500/10 border border-blue-500/20 rounded-full flex items-center gap-1.5 text-blue-400 text-[10px] font-bold uppercase tracking-wider shadow-[0_0_15px_rgba(59,130,246,0.1)]">
-                <FileIcon size={12} /> Standard Storage Upload
+              <div className="mt-4 px-3 py-1 bg-blue-500/10 border border-blue-500/20 rounded-full flex items-center gap-1.5 text-blue-400 text-xs font-medium">
+                <FileIcon size={12} /> Vault Upload
               </div>
             )}
           </div>
         </div>
       )}
-      {/* Video Section (conditionally takes width on desktop if active) */}
-      <div className={`${isCallActive ? 'w-full h-[35vh] md:h-full md:w-1/2 lg:w-7/12 shrink-0 z-50 sticky top-0 md:static bg-black' : 'w-full shrink-0 relative'}`}>
+      {/* Video Section (hidden when idle; clean top split on mobile, side pane on desktop) */}
+      <div className={`${isCallActive ? 'w-full h-[38dvh] sm:h-[42dvh] md:h-full md:w-1/2 lg:w-7/12 shrink-0 overflow-hidden bg-black md:rounded-2xl border-b md:border border-[var(--border-subtle)]' : 'w-full shrink-0 relative'}`}>
         <VideoCallSwitch 
+          ref={videoCallRef}
           currentUser={currentUser} 
           partnerName={partnerName} 
           conversationId={conversationId} 
@@ -1616,64 +1635,67 @@ export default function Chat({
       </div>
       
       {/* Chat Section */}
-      <div className={`flex flex-col h-full border-t md:border-0 border-gray-800 bg-[#0d1117] overflow-hidden md:rounded-2xl shadow-2xl ${isCallActive ? 'w-full md:w-1/2 lg:w-5/12 flex-1' : 'w-full flex-1'}`}>
+      <div className={`flex flex-col min-h-0 bg-[var(--bg-canvas)] overflow-hidden md:rounded-2xl md:border md:border-[var(--border-subtle)] ${isCallActive ? 'w-full md:w-1/2 lg:w-5/12 flex-1' : 'w-full flex-1'}`}>
         
         {/* Header */}
-        <header className="flex shrink-0 items-center justify-between border-b border-gray-800 bg-[#161b22] px-4 py-3 shadow-sm z-10 md:rounded-t-2xl">
-          <div className="flex items-center gap-3">
-            <button onClick={() => router.push('/')} className="text-gray-400 hover:text-white transition md:hidden">
+        <header className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] px-3 sm:px-4 py-2.5 z-10">
+          <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1">
+            <button
+              onClick={() => router.push('/')}
+              aria-label="Back to dashboard"
+              className="min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-400 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors md:hidden shrink-0"
+            >
               <ArrowLeft size={20} />
             </button>
-            <div 
-              className={`flex items-center gap-3 cursor-pointer group/header hover:bg-[#161b22] px-3 py-1.5 -ml-3 rounded-xl transition`}
+            <button
+              type="button"
               onClick={() => isGroup ? setShowGroupInfo(true) : setShowContactInfo(true)}
+              className="flex items-center gap-2.5 min-w-0 flex-1 text-left px-2 py-1 rounded-xl hover:bg-[var(--bg-elevated)] transition-colors"
             >
-              <div className="h-10 w-10 flex-shrink-0 overflow-hidden rounded-full bg-gray-800 border border-gray-700 shadow-md flex justify-center items-center font-bold text-white text-lg">
+              <div className="h-9 w-9 sm:h-10 sm:w-10 shrink-0 overflow-hidden rounded-full bg-[var(--bg-elevated)] border border-[var(--border-strong)] flex justify-center items-center font-semibold text-white text-base">
                 {friendDetails?.avatar_url ? (
-                  <img src={friendDetails.avatar_url} alt="Avatar" className="h-full w-full object-cover" />
+                  <img src={friendDetails.avatar_url} alt={partnerName} className="h-full w-full object-cover" />
                 ) : isGroup ? (
-                  <div className="w-full h-full bg-gradient-to-br from-blue-500 to-purple-600 flex items-center justify-center">
+                  <div className="w-full h-full bg-blue-600/20 text-blue-400 flex items-center justify-center">
                     {partnerName?.[0]?.toUpperCase()}
                   </div>
                 ) : (
                   partnerName?.[0]?.toUpperCase()
                 )}
               </div>
-              <div className="flex flex-col">
-                <h2 className="text-sm md:text-base font-semibold tracking-tight text-white flex items-center gap-1.5">
-                  <span>{partnerName}</span>
+              <div className="min-w-0 flex-1">
+                <div className="flex items-center gap-1.5 min-w-0">
+                  <h2 className="text-sm sm:text-base font-semibold tracking-tight text-[var(--text-primary)] truncate">
+                    {partnerName}
+                  </h2>
                   {isE2ee && (
                     <span 
                       onClick={(e) => {
                         e.stopPropagation();
                         if (roomKey) {
-                          setRoomKey(null); // Lock it back!
+                          setRoomKey(null);
                           toast.success('Channel E2EE keys sealed.');
                         }
                       }}
                       title={roomKey ? 'Click to Seal Keys' : 'E2EE Active'}
-                      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] font-mono font-bold transition-all cursor-pointer ${
+                      className={`shrink-0 inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-mono font-semibold transition-colors cursor-pointer ${
                         roomKey 
-                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/20 hover:bg-emerald-500/20' 
-                          : 'bg-blue-500/10 text-blue-400 border border-blue-500/20 hover:bg-blue-500/20'
+                          ? 'bg-emerald-500/10 text-emerald-400 border border-emerald-500/25' 
+                          : 'bg-blue-500/10 text-blue-400 border border-blue-500/25'
                       }`}
                     >
                       {roomKey ? <Unlock size={10} /> : <Lock size={10} />}
-                      <span>{roomKey ? 'Decrypted' : 'Locked'}</span>
+                      <span className="hidden sm:inline">{roomKey ? 'Decrypted' : 'Locked'}</span>
                     </span>
                   )}
-                </h2>
-                <p className="text-[10px] md:text-xs flex items-center gap-1 mt-0.5">
-                  <span className={`w-2 h-2 rounded-full ${
-                    connectionStatus === 'connected' ? 'bg-green-500 animate-pulse' :
-                    connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'bg-yellow-500 animate-pulse' :
+                </div>
+                <p className="text-xs flex items-center gap-1.5 mt-0.5 text-[var(--text-secondary)] truncate">
+                  <span className={`w-2 h-2 rounded-full shrink-0 ${
+                    connectionStatus === 'connected' ? 'bg-emerald-500' :
+                    connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'bg-amber-500' :
                     'bg-red-500'
-                  }`}></span>
-                  <span className={`${
-                    connectionStatus === 'connected' ? 'text-green-400' :
-                    connectionStatus === 'reconnecting' || connectionStatus === 'connecting' ? 'text-yellow-400' :
-                    'text-red-400'
-                  }`}>
+                  }`} />
+                  <span className="truncate">
                     {connectionStatus === 'connected' ? 'Connected' :
                      connectionStatus === 'reconnecting' ? 'Reconnecting...' :
                      connectionStatus === 'connecting' ? 'Connecting...' :
@@ -1681,53 +1703,59 @@ export default function Chat({
                   </span>
                 </p>
               </div>
-            </div>
+            </button>
           </div>
           
-          <div className="flex items-center justify-end flex-wrap gap-2 flex-1">
+          <div className="flex items-center gap-1 shrink-0">
             {isSyncing && (
-               <div className="flex items-center gap-1.5 bg-blue-900/40 text-blue-400 text-[10px] md:text-xs px-2 py-1 rounded-full animate-pulse border border-blue-800 transition-all duration-300">
-                 <Loader2 size={12} className="animate-spin" /> Syncing
-               </div>
-            )}
-            <label className="flex items-center gap-2 text-[10px] md:text-xs text-gray-400 cursor-pointer hover:text-gray-300">
-              <span className="hidden sm:inline">Auto-Connect</span>
-              <div className="relative inline-flex items-center cursor-pointer">
-                <input 
-                  type="checkbox" 
-                  checked={autoReconnect} 
-                  onChange={handleToggleAutoReconnect} 
-                  className="sr-only peer"
-                />
-                <div className="w-7 h-4 bg-gray-700 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3 after:w-3 after:transition-all peer-checked:bg-blue-500"></div>
+              <div className="hidden sm:flex items-center gap-1.5 bg-blue-500/10 text-blue-400 text-xs px-2.5 py-1 rounded-full border border-blue-500/20 mr-1">
+                <Loader2 size={12} className="animate-spin" /> Syncing
               </div>
-            </label>
-            
-            {connectionStatus === 'disconnected' && !autoReconnect && (
+            )}
+
+            {connectionStatus === 'disconnected' && (
               <button 
                 onClick={() => setReconnectTrigger(p => p + 1)}
-                className="text-[10px] bg-blue-600 hover:bg-blue-500 text-white px-2 py-1 rounded-md transition-colors shadow-sm"
+                className="min-h-9 text-xs bg-blue-600 hover:bg-blue-500 text-white px-2.5 py-1.5 rounded-lg transition-colors font-medium mr-1"
               >
-                Connect
+                Reconnect
               </button>
             )}
 
-            <div className="w-px h-6 bg-gray-800 mx-1"></div>
+            <button
+              onClick={startVideoCall}
+              disabled={isCallActive}
+              aria-label={isGroup ? 'Start group video call' : `Video call ${partnerName}`}
+              title={isCallActive ? 'Call in progress' : 'Start Video Call'}
+              className="min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-40 disabled:cursor-not-allowed"
+            >
+              <Video size={18} />
+            </button>
+
+            <button
+              onClick={() => isGroup ? setShowGroupInfo(true) : setShowContactInfo(true)}
+              aria-label={isGroup ? 'Group info' : 'Contact info'}
+              title={isGroup ? 'Group Info' : 'Contact Info'}
+              className="min-h-10 min-w-10 flex items-center justify-center rounded-xl text-slate-300 hover:text-white hover:bg-[var(--bg-elevated)] transition-colors"
+            >
+              <Info size={18} />
+            </button>
 
             <button 
               onClick={clearChat}
               disabled={messages.length === 0}
-              className="text-gray-500 hover:text-red-400 p-2 rounded-full transition-colors disabled:opacity-30 disabled:cursor-not-allowed bg-gray-800/50 hover:bg-gray-800"
+              aria-label="Clear conversation"
+              className="min-h-10 min-w-10 flex items-center justify-center text-slate-400 hover:text-red-400 rounded-xl transition-colors disabled:opacity-30 disabled:cursor-not-allowed hover:bg-[var(--bg-elevated)]"
               title="Clear Conversation"
             >
-              <Trash2 size={16} />
+              <Trash2 size={17} />
             </button>
           </div>
         </header>
 
         {/* Messages Feed */}
       <div 
-        className="flex-1 overflow-y-auto p-4 md:p-6 space-y-1"
+        className="flex-1 min-h-0 overflow-y-auto custom-scrollbar p-3 sm:p-5 space-y-1"
         ref={scrollContainerRef}
         onScroll={handleScroll}
       >
@@ -1818,56 +1846,56 @@ export default function Chat({
           })
 
           return (
-            <div key={msg.id} className={`flex ${isMe ? 'flex-row-reverse' : 'flex-row'} items-end gap-2 ${isConsecutive ? 'mt-1' : 'mt-4'}`}>
-              {/* Group Chat Avatar */}
+            <div key={msg.id} className={`flex ${isMe ? 'flex-row-reverse' : 'flex-row'} items-end gap-2 ${isConsecutive ? 'mt-1' : 'mt-3.5'}`}>
+              {/* Group Chat Avatar (shown on first message in cluster; spacer keeps alignment) */}
               {isGroup && !isMe && (
-                <div className="w-6 h-6 rounded-full overflow-hidden bg-gray-800 flex-shrink-0 mb-1 flex items-center justify-center text-[10px] font-bold border border-gray-700">
-                  {msg.profiles?.avatar_url ? (
-                    <img src={msg.profiles.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
-                  ) : (
-                    msg.profiles?.username?.[0]?.toUpperCase() || msg.profiles?.email?.[0]?.toUpperCase() || 'U'
-                  )}
-                </div>
-              )}
-              <div className={`flex flex-col ${isMe ? 'items-end' : 'items-start'}`}>
-                {!isConsecutive && (
-                  <div className={`flex items-baseline gap-2 mb-1 px-1 ${isMe ? 'flex-row-reverse' : ''}`}>
-                    <span className="text-[11px] sm:text-[13px] font-medium text-slate-400/90">
-                      {isMe ? 'You' : msg.profiles?.display_name || msg.profiles?.email?.split('@')[0] || partnerName}
-                    </span>
-                    <span className="text-[9px] sm:text-[10px] text-slate-500/80 font-medium">
-                      {msgTime !== 'Invalid Date' ? msgTime : ''}
-                    </span>
-                  </div>
-                )}
-                <div 
-                  className={`max-w-[90%] sm:max-w-[85%] md:max-w-[75%] px-3 sm:px-4 py-2 sm:py-2.5 shadow-sm text-sm sm:text-[15px] leading-relaxed tracking-wide ${
-                    isMe 
-                      ? `bg-gradient-to-tr from-blue-600 to-blue-500 text-white ${isConsecutive ? 'rounded-2xl rounded-tr-md rounded-br-md' : 'rounded-2xl rounded-br-sm'}` 
-                      : `bg-[#1c2128] text-slate-100 border border-[#30363d] ${isConsecutive ? 'rounded-2xl rounded-tl-md rounded-bl-md' : 'rounded-2xl rounded-bl-sm'}`
-                  } ${msg.syncStatus === 'pending' ? 'opacity-70' : ''} break-words word-break-break-word whitespace-pre-wrap`}
-                >
-                {renderMessageContent(msg)}
-                {isMe && (
-                  <div className="flex justify-end mt-1 opacity-80 gap-1 items-center">
-                    {(msg.syncStatus === 'pending' || msg.syncStatus === 'failed') ? (
-                      <span className="text-[10px] flex items-center gap-1">
-                        {msg.syncStatus === 'pending' && <><Clock size={10} /> Pending...</>}
-                        {msg.syncStatus === 'failed' && <><AlertCircle size={10} className="text-red-300" /> Failed</>}
-                      </span>
+                !isConsecutive ? (
+                  <div className="w-6 h-6 rounded-full overflow-hidden bg-[var(--bg-elevated)] shrink-0 mb-0.5 flex items-center justify-center text-[10px] font-semibold border border-[var(--border-strong)]">
+                    {msg.profiles?.avatar_url ? (
+                      <img src={msg.profiles.avatar_url} alt="Avatar" className="w-full h-full object-cover" />
                     ) : (
-                      <span className="text-[10px] flex items-center">
-                        {msg.status === 'read' ? (
-                          <CheckCheck size={14} className="text-blue-400" />
-                        ) : msg.status === 'delivered' ? (
-                          <CheckCheck size={14} className="text-gray-400" />
-                        ) : (
-                          <Check size={14} className="text-gray-400" />
-                        )}
-                      </span>
+                      msg.profiles?.username?.[0]?.toUpperCase() || msg.profiles?.email?.[0]?.toUpperCase() || 'U'
                     )}
                   </div>
+                ) : (
+                  <div className="w-6 shrink-0" aria-hidden="true" />
+                )
+              )}
+              <div className={`flex flex-col min-w-0 flex-1 ${isMe ? 'items-end' : 'items-start'}`}>
+                {!isConsecutive && isGroup && !isMe && (
+                  <span className="text-xs font-medium text-[var(--text-secondary)] mb-1 px-1 truncate max-w-[200px]">
+                    {msg.profiles?.display_name || msg.profiles?.email?.split('@')[0] || partnerName}
+                  </span>
                 )}
+                <div 
+                  className={`max-w-[85%] sm:max-w-[78%] md:max-w-[72%] px-3.5 py-2 text-sm sm:text-[15px] leading-relaxed ${
+                    isMe 
+                      ? `bg-blue-600 text-white ${isConsecutive ? 'rounded-2xl rounded-tr-md rounded-br-md' : 'rounded-2xl rounded-br-sm'}` 
+                      : `bg-[var(--bg-elevated)] text-[var(--text-primary)] border border-[var(--border-subtle)] ${isConsecutive ? 'rounded-2xl rounded-tl-md rounded-bl-md' : 'rounded-2xl rounded-bl-sm'}`
+                  } ${msg.syncStatus === 'pending' ? 'opacity-70' : ''} break-words [overflow-wrap:anywhere] whitespace-pre-wrap`}
+                >
+                  {renderMessageContent(msg)}
+                  <div className={`flex items-center gap-1.5 mt-1 text-[10px] leading-none ${isMe ? 'justify-end text-blue-100/80' : 'justify-end text-[var(--text-muted)]'}`}>
+                    <span>{msgTime !== 'Invalid Date' ? msgTime : ''}</span>
+                    {isMe && (
+                      (msg.syncStatus === 'pending' || msg.syncStatus === 'failed') ? (
+                        <span className="inline-flex items-center gap-1">
+                          {msg.syncStatus === 'pending' && <><Clock size={10} /> Pending</>}
+                          {msg.syncStatus === 'failed' && <><AlertCircle size={10} className="text-red-200" /> Failed</>}
+                        </span>
+                      ) : (
+                        <span className="inline-flex items-center">
+                          {msg.status === 'read' ? (
+                            <CheckCheck size={13} className="text-sky-200" />
+                          ) : msg.status === 'delivered' ? (
+                            <CheckCheck size={13} className="text-blue-200/70" />
+                          ) : (
+                            <Check size={13} className="text-blue-200/70" />
+                          )}
+                        </span>
+                      )
+                    )}
+                  </div>
                 </div>
               </div>
             </div>
@@ -1886,19 +1914,19 @@ export default function Chat({
       </div>
 
       {/* Input Area */}
-      <div className="bg-[#161b22] p-4 border-t border-gray-800 relative">
+      <div className="bg-[var(--bg-surface)] px-3 sm:px-4 py-2.5 sm:py-3 border-t border-[var(--border-subtle)] relative pb-safe">
         {/* P2P Transfer Progress Bar */}
         {p2pProgress !== null && (
-          <div className="mb-3 bg-[#0d1117] border border-gray-700 rounded-xl p-3 flex flex-col gap-2 shadow-inner">
+          <div className="mb-2.5 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-xl p-3 flex flex-col gap-2">
             <div className="flex items-center justify-between text-xs font-mono font-medium">
-              <span className="text-gray-400 flex items-center gap-1.5">
-                <Zap size={14} className="text-violet-400 animate-pulse" />
-                {p2pStatus}
+              <span className="text-[var(--text-secondary)] flex items-center gap-1.5 min-w-0 truncate">
+                <Zap size={14} className="text-blue-400 shrink-0" />
+                <span className="truncate">{p2pStatus}</span>
               </span>
-              <span className="text-white font-bold">{p2pProgress}%</span>
+              <span className="text-[var(--text-primary)] font-semibold shrink-0">{p2pProgress}%</span>
             </div>
-            <div className="h-1.5 w-full bg-gray-800 rounded-full overflow-hidden">
-              <div className="h-full bg-violet-500 transition-all duration-300" style={{ width: `${p2pProgress}%` }} />
+            <div className="h-1.5 w-full bg-[var(--bg-elevated)] rounded-full overflow-hidden">
+              <div className="h-full bg-blue-500 transition-all duration-300" style={{ width: `${p2pProgress}%` }} />
             </div>
           </div>
         )}
@@ -1909,17 +1937,18 @@ export default function Chat({
                messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
                setShowNewMessagesBtn(false);
             }}
-            className="absolute -top-12 left-1/2 transform -translate-x-1/2 bg-blue-600 hover:bg-blue-500 text-white rounded-full px-4 py-1.5 shadow-lg flex items-center gap-2 text-xs font-medium z-20 animate-bounce transition-all duration-300"
+            className="absolute -top-11 left-1/2 -translate-x-1/2 min-h-9 bg-blue-600 hover:bg-blue-500 text-white rounded-full px-3.5 py-1.5 shadow-lg flex items-center gap-1.5 text-xs font-medium z-20 transition-colors"
           >
             <ArrowDown size={14} /> New Messages
           </button>
         )}
         {/* Staged File/Image/GIF Preview */}
         {(stagedFile || stagedImage || stagedGifUrl) && (
-          <div className="relative inline-block mb-3 p-3 bg-[#0d1117] rounded-xl border border-gray-700 max-w-[220px]">
+          <div className="relative inline-flex flex-col mb-2.5 p-2.5 pr-10 bg-[var(--bg-canvas)] rounded-xl border border-[var(--border-strong)] max-w-[240px]">
             <button 
               onClick={cancelStagedImage}
-              className="absolute -top-3 -right-3 bg-red-500 text-white rounded-full p-1.5 shadow-md hover:bg-red-600 transition-colors z-10"
+              aria-label="Discard attachment"
+              className="absolute top-1.5 right-1.5 min-h-7 min-w-7 flex items-center justify-center bg-red-500/15 hover:bg-red-500/30 text-red-400 rounded-lg transition-colors"
               title="Discard Attachment"
             >
               <Trash2 size={14} />
@@ -1931,29 +1960,29 @@ export default function Chat({
                 className="h-20 w-auto rounded-lg object-cover" 
               />
             ) : (
-              <div className="h-16 w-16 bg-[#161b22] border border-gray-850 rounded-lg flex items-center justify-center text-blue-400 border border-gray-700/50">
-                <FileText size={32} />
+              <div className="h-14 w-14 bg-[var(--bg-surface)] border border-[var(--border-subtle)] rounded-lg flex items-center justify-center text-blue-400">
+                <FileText size={26} />
               </div>
             )}
             {stagedFile && (
-              <p className="text-xs text-gray-300 mt-2 truncate font-medium max-w-[180px]">
+              <p className="text-xs text-slate-300 mt-2 truncate font-medium max-w-[180px]">
                 {stagedFile.name}
               </p>
             )}
             {stagedImage && !stagedFile && (
-              <p className="text-xs text-gray-300 mt-2 truncate font-medium max-w-[180px]">
+              <p className="text-xs text-slate-300 mt-2 truncate font-medium max-w-[180px]">
                 {stagedImage.name}
               </p>
             )}
             {stagedGifUrl && (
-              <p className="text-xs text-gray-500 mt-2 truncate">
+              <p className="text-xs text-slate-400 mt-2 truncate">
                 GIPHY GIF
               </p>
             )}
             {!isGroup && isPartnerOnline && (stagedFile || stagedImage) && (
-              <div className="flex items-center gap-1.5 mt-2 text-violet-400 font-semibold text-[10px] bg-violet-500/10 border border-violet-500/20 px-2 py-0.5 rounded-lg w-max" title="Direct Peer-to-Peer Transfer (Zero Cost)">
-                <Zap size={12} className="animate-pulse" />
-                <span>P2P Transfer Active</span>
+              <div className="flex items-center gap-1.5 mt-2 text-emerald-400 font-medium text-[11px] bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md w-max" title="Direct Peer-to-Peer Transfer (Zero Cost)">
+                <Zap size={12} />
+                <span>Direct P2P</span>
               </div>
             )}
           </div>
@@ -1961,24 +1990,25 @@ export default function Chat({
 
         {/* Recording Overlay */}
         {isRecording && (
-           <div className="absolute inset-0 bg-[#161b22]/90 flex items-center justify-between px-6 z-10">
-             <div className="flex items-center text-red-500 font-semibold gap-2 animate-pulse">
-               <span className="w-3 h-3 bg-red-500 rounded-full animate-ping" />
-               Recording Voice Note...
+           <div className="absolute inset-0 bg-[var(--bg-surface)]/95 flex items-center justify-between px-4 sm:px-6 z-10">
+             <div className="flex items-center text-red-400 font-medium text-sm gap-2">
+               <span className="w-2.5 h-2.5 bg-red-500 rounded-full" />
+               Recording voice note...
              </div>
-             <div className="flex gap-3">
+             <div className="flex gap-2">
                <button
                  onClick={cancelRecording}
-                 className="bg-gray-800 text-gray-300 p-2 rounded-xl hover:bg-gray-700 transition-colors flex items-center gap-2 border border-gray-700 shadow-sm"
+                 aria-label="Discard recording"
+                 className="min-h-10 min-w-10 bg-[var(--bg-elevated)] text-slate-300 p-2 rounded-xl hover:bg-[#232c3d] transition-colors flex items-center justify-center border border-[var(--border-subtle)]"
                  title="Discard Recording"
                >
-                 <Trash2 size={20} />
+                 <Trash2 size={18} />
                </button>
                <button
                  onClick={stopRecording}
-                 className="bg-red-500 text-white p-2 rounded-xl hover:bg-red-600 transition-colors flex items-center gap-2 shadow-md"
+                 className="min-h-10 bg-red-600 text-white px-3.5 py-2 rounded-xl hover:bg-red-500 transition-colors flex items-center gap-2 text-sm font-medium"
                >
-                 <Square size={20} fill="currentColor" /> Send
+                 <Square size={16} fill="currentColor" /> Send
                </button>
              </div>
            </div>
@@ -1986,37 +2016,42 @@ export default function Chat({
 
         {/* Emoji Picker Popover */}
         {showEmojiPicker && (
-          <div className="absolute bottom-[calc(100%+10px)] left-2 sm:left-4 z-50 shadow-2xl rounded-2xl overflow-hidden border border-gray-700 max-w-[90vw] sm:max-w-none">
+          <div className="absolute bottom-[calc(100%+8px)] left-2 sm:left-4 z-50 shadow-2xl rounded-2xl overflow-hidden border border-[var(--border-strong)] max-w-[calc(100%-1rem)]">
             <EmojiPicker 
               theme={'dark' as any} 
               onEmojiClick={onEmojiClick}
               autoFocusSearch={false}
-              width={typeof window !== 'undefined' && window.innerWidth < 400 ? '280px' : '350px'}
+              width={popoverWidth}
+              height={isCallActive ? 250 : 340}
             />
           </div>
         )}
 
         {/* GIF Picker Popover */}
         {showGifPicker && (
-          <div className="absolute bottom-[calc(100%+10px)] left-2 sm:left-16 right-2 sm:right-auto z-50 w-auto sm:w-[300px] h-80 sm:h-96 bg-slate-900 border gap-2 border-gray-700 rounded-2xl overflow-hidden flex flex-col drop-shadow-xl shadow-2xl">
+          <div
+            style={{ width: popoverWidth }}
+            className="absolute bottom-[calc(100%+8px)] left-2 sm:left-14 z-50 max-w-[calc(100%-1rem)] h-[min(320px,42dvh)] bg-[var(--bg-surface)] border border-[var(--border-strong)] rounded-2xl overflow-hidden flex flex-col shadow-2xl"
+          >
             <input 
               type="text" 
+              aria-label="Search GIFs"
               placeholder="Search GIFs..." 
               value={gifSearch}
               onChange={(e) => setGifSearch(e.target.value)}
-              className="w-full bg-[#0d1117] text-white p-3 outline-none border-b border-gray-700 shrink-0"
+              className="w-full bg-[var(--bg-canvas)] text-white px-3 py-2.5 text-base sm:text-sm outline-none border-b border-[var(--border-subtle)] shrink-0"
             />
             {(!process.env.NEXT_PUBLIC_GIPHY_API_KEY) && (
-              <div className="bg-yellow-500/10 text-yellow-500 text-[10px] text-center p-2 border-b border-yellow-500/20 shrink-0">
-                Using GIPHY Beta Key. Add your own key in .env for production.
+              <div className="bg-amber-500/10 text-amber-300 text-[11px] text-center px-2 py-1.5 border-b border-amber-500/20 shrink-0">
+                Using GIPHY Beta Key
               </div>
             )}
-            <div className="flex-1 overflow-y-auto custom-scrollbar bg-[#0d1117]">
+            <div className="flex-1 overflow-y-auto custom-scrollbar bg-[var(--bg-canvas)]">
               <Grid
-                width={298}
+                width={Math.max(220, popoverWidth - 2)}
                 columns={2}
                 fetchGifs={fetchGifs}
-                key={gifSearch}
+                key={`${gifSearch}-${popoverWidth}`}
                 onGifClick={(gif, e) => {
                   e.preventDefault()
                   selectGif(gif.images.original.url)
@@ -2027,13 +2062,14 @@ export default function Chat({
           </div>
         )}
 
-        <form onSubmit={sendMessage} className="flex gap-2 sm:gap-3 items-end">
-          <div className="flex-1 bg-[#0d1117] border border-gray-700 rounded-[20px] flex items-end px-1 sm:px-2 py-2 focus-within:border-blue-500 transition-colors">
+        <form onSubmit={sendMessage} className="flex gap-2 items-end">
+          <div className="min-w-0 flex-1 bg-[var(--bg-canvas)] border border-[var(--border-strong)] rounded-2xl flex items-end gap-0.5 px-1.5 py-1.5 focus-within:border-blue-500 transition-colors">
             
             {/* Emoji Trigger */}
             <button
               type="button"
-              className="p-2 sm:p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50"
+              aria-label="Open emoji picker"
+              className="h-10 w-9 sm:w-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-400 hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50"
               title="Emojis"
               onClick={() => {
                 setShowEmojiPicker(!showEmojiPicker)
@@ -2041,14 +2077,14 @@ export default function Chat({
               }}
               disabled={isUploading || (isE2ee && !roomKey)}
             >
-              <Smile size={18} className="hidden sm:block" />
-              <Smile size={16} className="sm:hidden" />
+              <Smile size={18} />
             </button>
 
             {/* GIF Trigger */}
             <button
               type="button"
-              className="p-1 sm:p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50 font-bold text-xs sm:text-sm tracking-tighter flex items-center justify-center h-[36px] sm:h-[40px]"
+              aria-label="Open GIF picker"
+              className="h-10 px-2 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-400 hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50 font-semibold text-xs tracking-tight"
               title="GIFs"
               onClick={() => {
                 setShowGifPicker(!showGifPicker)
@@ -2069,53 +2105,47 @@ export default function Chat({
             />
             <button 
               type="button" 
-              className="p-1 sm:p-2.5 text-gray-400 hover:text-blue-400 transition-colors disabled:opacity-50" 
+              aria-label="Attach file"
+              className="h-10 w-9 sm:w-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-blue-400 hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50" 
               title="Attach File"
               onClick={() => fileInputRef.current?.click()}
               disabled={isUploading || (isE2ee && !roomKey)}
             >
-              {isUploading ? <Loader2 size={18} className="animate-spin text-blue-500" /> : (
-                <>
-                  <FileText size={18} className="hidden sm:block" />
-                  <FileText size={16} className="sm:hidden" />
-                </>
-              )}
+              {isUploading ? <Loader2 size={18} className="animate-spin text-blue-500" /> : <FileText size={18} />}
             </button>
             
+            <label htmlFor="chat-message-input" className="sr-only">Message</label>
             <textarea
+              id="chat-message-input"
               ref={textareaRef}
               value={newMessage}
               onChange={handleMessageChange}
               onKeyDown={handleKeyDown}
               placeholder={isE2ee && !roomKey ? "Locked..." : "Message..."}
-              className="flex-1 bg-transparent text-sm sm:text-base border-none focus:outline-none px-2 sm:px-3 py-2.5 sm:py-3 text-gray-100 resize-none min-h-[40px] sm:min-h-[44px] max-h-[120px] overflow-y-auto"
+              className="min-w-0 flex-1 bg-transparent text-base sm:text-[15px] leading-5 border-none focus:outline-none px-2 py-2.5 text-[var(--text-primary)] placeholder:text-[var(--text-muted)] resize-none h-auto [field-sizing:content] min-h-[40px] max-h-[120px] overflow-y-auto"
               disabled={isUploading || (isE2ee && !roomKey)}
               rows={1}
             />
             
             <button 
               type="button" 
-              className="p-1 sm:p-2.5 text-gray-400 hover:text-red-400 transition-colors disabled:opacity-50" 
+              aria-label="Record voice note"
+              className="h-10 w-9 sm:w-10 shrink-0 flex items-center justify-center rounded-xl text-slate-400 hover:text-red-400 hover:bg-[var(--bg-elevated)] transition-colors disabled:opacity-50" 
               title="Voice Note"
               onClick={startRecording}
               disabled={isUploading || (isE2ee && !roomKey)}
             >
-              <Mic size={18} className="hidden sm:block" />
-              <Mic size={16} className="sm:hidden" />
+              <Mic size={18} />
             </button>
           </div>
           
           <button
             type="submit"
+            aria-label="Send message"
             disabled={(!newMessage.trim() && !stagedImage && !stagedFile && !stagedGifUrl) || isUploading || (isE2ee && !roomKey)}
-            className="bg-blue-600 hover:bg-blue-500 text-white p-2.5 sm:p-4 sm:h-[56px] rounded-full sm:rounded-[20px] hover:bg-blue-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex-shrink-0 flex items-center justify-center shadow-lg"
+            className="h-12 w-12 shrink-0 bg-blue-600 hover:bg-blue-500 text-white rounded-2xl transition-colors disabled:opacity-40 disabled:cursor-not-allowed flex items-center justify-center"
           >
-            {isUploading ? <Loader2 size={18} className="animate-spin sm:w-[20px] sm:h-[20px]" /> : (
-              <>
-                <Send size={18} className="hidden sm:block" />
-                <Send size={16} className="sm:hidden" />
-              </>
-            )}
+            {isUploading ? <Loader2 size={18} className="animate-spin" /> : <Send size={18} />}
           </button>
         </form>
       </div>
@@ -2129,6 +2159,8 @@ export default function Chat({
           onClose={() => setShowGroupInfo(false)}
           onStartCall={startVideoCall}
           isVisible={showGroupInfo}
+          autoReconnect={autoReconnect}
+          onToggleAutoReconnect={toggleAutoReconnect}
         />
       )}
 
@@ -2140,6 +2172,9 @@ export default function Chat({
           currentUser={currentUser}
           onClose={() => setShowContactInfo(false)}
           onStartCall={startVideoCall}
+          autoReconnect={autoReconnect}
+          onToggleAutoReconnect={toggleAutoReconnect}
+          connectionStatus={connectionStatus}
         />
       )}
     </div>
@@ -2288,45 +2323,43 @@ function P2PFileRenderer({
     }
   }
 
-  const containerClass = "flex flex-col gap-2 mt-1 border border-slate-700/50 bg-[#1f2c34]/80 hover:bg-[#202c33] rounded-xl p-3 max-w-[280px] transition-all duration-200 select-none animate-fade-in"
+  const containerClass = "flex flex-col gap-2 mt-1 border border-[var(--border-subtle)] bg-[var(--bg-surface)] rounded-xl p-3 w-full max-w-[260px] sm:max-w-[280px] transition-colors select-none"
 
   // Image Layout with Preview
   if (isImage) {
     if (resolvedUrl) {
       return (
-        <div className="flex flex-col mt-1 max-w-[280px] rounded-xl overflow-hidden border border-slate-700/50 bg-[#1f2c34]/50 group relative animate-fade-in">
-          <a href={resolvedUrl} onClick={handlePreviewClick} target="_blank" rel="noopener noreferrer" className="block relative aspect-video w-full bg-slate-950">
-            <img src={resolvedUrl} alt={meta.name} className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300" />
-            <div className="absolute inset-0 bg-black/10 group-hover:bg-black/0 transition-colors" />
+        <div className="flex flex-col mt-1 w-full max-w-[260px] sm:max-w-[280px] rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] group relative">
+          <a href={resolvedUrl} onClick={handlePreviewClick} target="_blank" rel="noopener noreferrer" className="block relative aspect-video w-full bg-black">
+            <img src={resolvedUrl} alt={meta.name} className="w-full h-full object-cover" />
           </a>
-          <div className="p-2 flex items-center justify-between gap-2 bg-[#1f2c34]/95 text-[10px] text-gray-300 font-mono select-none">
-            <div className="flex-grow truncate pr-2" title={meta.name}>{meta.name}</div>
-            <div className="shrink-0 text-gray-400 font-semibold">{formatSize(meta.size)}</div>
+          <div className="px-2.5 py-2 flex items-center justify-between gap-2 bg-[var(--bg-surface)] text-[11px] text-slate-300 font-mono select-none">
+            <div className="min-w-0 flex-1 truncate" title={meta.name}>{meta.name}</div>
+            <div className="shrink-0 text-slate-400 font-medium">{formatSize(meta.size)}</div>
           </div>
-          <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-mono font-bold text-slate-300 border border-slate-700/50">
+          <div className="absolute top-2 right-2 bg-black/70 px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-200 border border-[var(--border-subtle)]">
             {meta.name.split('.').pop()?.toUpperCase() || 'IMAGE'}
           </div>
         </div>
       )
     } else {
-      // Blurred/download state before download
+      // Download state before download
       return (
-        <div className="flex flex-col mt-1 w-[260px] aspect-video rounded-xl overflow-hidden border border-slate-700/50 bg-slate-900/60 hover:bg-slate-900/80 relative flex items-center justify-center p-4 text-center transition-all duration-200 animate-fade-in">
-          <div className="absolute inset-0 bg-slate-950/20 backdrop-blur-[2px]" />
-          <div className="z-10 flex flex-col items-center justify-center gap-2">
-            <div className="h-10 w-10 bg-slate-800 text-gray-300 rounded-full flex items-center justify-center border border-slate-700/60">
+        <div className="mt-1 w-full max-w-[260px] aspect-video rounded-xl overflow-hidden border border-[var(--border-subtle)] bg-[var(--bg-surface)] relative flex items-center justify-center p-4 text-center">
+          <div className="z-10 flex flex-col items-center justify-center gap-2 min-w-0 max-w-full">
+            <div className="h-10 w-10 bg-[var(--bg-elevated)] text-slate-300 rounded-full flex items-center justify-center border border-[var(--border-strong)]">
               <ImageIcon size={20} />
             </div>
-            <div className="text-[11px] text-gray-200 font-medium truncate max-w-[200px]" title={meta.name}>{meta.name}</div>
-            <div className="text-[9px] text-gray-400 font-mono">{formatSize(meta.size)}</div>
+            <div className="text-xs text-slate-200 font-medium truncate max-w-[200px]" title={meta.name}>{meta.name}</div>
+            <div className="text-[11px] text-slate-400 font-mono">{formatSize(meta.size)}</div>
             <button
               onClick={() => handleP2pDownload(meta.hash, meta.name)}
-              className="mt-1 bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/20 font-bold text-[10px] px-3 py-1 rounded-full transition-colors flex items-center gap-1 cursor-pointer"
+              className="mt-0.5 min-h-8 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold text-xs px-3 py-1 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
             >
-              <Download size={10} /> Download
+              <Download size={12} /> Download
             </button>
           </div>
-          <div className="absolute top-2 right-2 bg-black/60 backdrop-blur-md px-2 py-0.5 rounded text-[8px] font-mono font-bold text-slate-300 border border-slate-700/50">
+          <div className="absolute top-2 right-2 bg-black/70 px-2 py-0.5 rounded text-[10px] font-mono font-semibold text-slate-300 border border-[var(--border-subtle)]">
             {meta.name.split('.').pop()?.toUpperCase() || 'IMAGE'}
           </div>
         </div>
@@ -2337,7 +2370,7 @@ function P2PFileRenderer({
   // Document/PDF Layout
   return (
     <div className={containerClass}>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-3 min-w-0">
         <div className={`h-10 w-10 rounded-lg flex items-center justify-center border shrink-0 ${
           isPdf 
             ? 'bg-rose-500/10 text-rose-400 border-rose-500/20' 
@@ -2345,20 +2378,20 @@ function P2PFileRenderer({
         }`}>
           <FileText size={20} />
         </div>
-        <div className="flex-grow min-w-0">
-          <p className="text-xs font-semibold text-white truncate" title={meta.name}>{meta.name}</p>
-          <p className="text-[10px] text-gray-400 mt-0.5 font-mono">{formatSize(meta.size)}</p>
+        <div className="flex-1 min-w-0">
+          <p className="text-xs font-semibold text-[var(--text-primary)] truncate" title={meta.name}>{meta.name}</p>
+          <p className="text-[11px] text-[var(--text-secondary)] mt-0.5 font-mono">{formatSize(meta.size)}</p>
         </div>
       </div>
-      <div className="flex items-center justify-between gap-2 mt-2 pt-2 border-t border-slate-700/40">
-        <span className="text-[9px] text-slate-400 font-semibold font-mono uppercase tracking-wide">
+      <div className="flex items-center justify-between gap-2 pt-2 border-t border-[var(--border-subtle)]">
+        <span className="text-[10px] text-[var(--text-muted)] font-semibold font-mono uppercase tracking-wide truncate">
           {getFileTypeName(meta.name, meta.type)}
         </span>
         <button
           onClick={() => handleP2pDownload(meta.hash, meta.name, resolvedUrl || undefined)}
-          className="bg-emerald-600/10 hover:bg-emerald-600/20 text-emerald-400 border border-emerald-500/20 font-bold text-[10px] px-3 py-1 rounded-full transition-colors flex items-center gap-1 cursor-pointer"
+          className="min-h-8 shrink-0 bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border border-emerald-500/30 font-semibold text-xs px-3 py-1 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer"
         >
-          {resolvedUrl ? 'Open' : <><Download size={10} /> Download</>}
+          {resolvedUrl ? 'Open' : <><Download size={12} /> Download</>}
         </button>
       </div>
     </div>

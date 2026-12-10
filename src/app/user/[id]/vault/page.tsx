@@ -35,7 +35,7 @@ export default async function SharedVaultPage({ params }: { params: Promise<{ id
   const contactVaultId = perm?.vault_id
 
   return (
-    <main className="h-screen w-screen overflow-hidden bg-[#0d1117] text-white">
+    <main className="h-dvh w-full overflow-hidden bg-[var(--bg-canvas)] text-[var(--text-primary)]">
       {contactVaultId ? (
         <VaultUI 
           currentUser={{ id: user.id, email: user.email! }} 

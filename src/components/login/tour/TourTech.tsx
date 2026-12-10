@@ -61,45 +61,45 @@ export default function TourTech() {
   }
 
   return (
-    <div className="space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-300">
+    <div className="space-y-6 animate-fade-in">
       
       {/* Terminal View of Tech Stack */}
-      <div className="rounded-xl border border-gray-800 bg-[#0d1117] overflow-hidden">
-        <div className="flex items-center justify-between border-b border-gray-800 px-4 py-2 bg-[#161b22]/60 select-none">
-          <div className="flex items-center space-x-2">
-            <Terminal size={14} className="text-blue-400" />
-            <span className="text-xs font-mono text-gray-400">system-spec.json</span>
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] overflow-hidden">
+        <div className="flex items-center justify-between border-b border-[var(--border-subtle)] px-4 py-2.5 bg-[var(--bg-elevated)]/60 select-none">
+          <div className="flex items-center gap-2 min-w-0">
+            <Terminal size={14} className="text-blue-400 shrink-0" />
+            <span className="text-xs font-mono text-slate-300 truncate">system-spec.json</span>
           </div>
-          <div className="flex space-x-1.5">
+          <div className="flex gap-1.5 shrink-0">
             <span className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
-            <span className="h-2.5 w-2.5 rounded-full bg-yellow-500/60" />
-            <span className="h-2.5 w-2.5 rounded-full bg-green-500/60" />
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
           </div>
         </div>
-        <div className="p-4 font-mono text-xs text-gray-300 space-y-3 max-h-[280px] overflow-y-auto">
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 border-b border-gray-800/40 pb-3">
+        <div className="p-4 font-mono text-xs text-slate-300 space-y-3 max-h-[300px] overflow-y-auto custom-scrollbar">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-3 border-b border-[var(--border-subtle)] pb-3">
             <div>
-              <span className="text-blue-400">"platform_engine":</span> <span className="text-emerald-400">"Next.js 16 (App Router)"</span>
+              <span className="text-blue-400">&quot;platform_engine&quot;:</span> <span className="text-emerald-400">&quot;Next.js 16 (App Router)&quot;</span>
             </div>
             <div>
-              <span className="text-blue-400">"state_channels":</span> <span className="text-emerald-400">"Supabase Realtime WebSockets"</span>
+              <span className="text-blue-400">&quot;state_channels&quot;:</span> <span className="text-emerald-400">&quot;Supabase Realtime WebSockets&quot;</span>
             </div>
             <div>
-              <span className="text-blue-400">"media_routing":</span> <span className="text-emerald-400">"LiveKit SFU (Simulcast Edge)"</span>
+              <span className="text-blue-400">&quot;media_routing&quot;:</span> <span className="text-emerald-400">&quot;LiveKit SFU (Simulcast Edge)&quot;</span>
             </div>
             <div>
-              <span className="text-blue-400">"database_engine":</span> <span className="text-emerald-400">"PostgreSQL + RLS Schema"</span>
+              <span className="text-blue-400">&quot;database_engine&quot;:</span> <span className="text-emerald-400">&quot;PostgreSQL + RLS Schema&quot;</span>
             </div>
           </div>
           <div className="space-y-2">
-            <p className="text-gray-500">// Detailed Tech Specification:</p>
+            <p className="text-[var(--text-muted)]">// Detailed Tech Specification:</p>
             {techStack.map((tech, idx) => (
-              <div key={idx} className="hover:bg-gray-800/20 p-1.5 rounded transition-colors">
-                <div className="flex items-center justify-between">
-                  <span className="text-purple-400 font-semibold">{tech.name}</span>
-                  <span className="text-[10px] bg-gray-800 text-gray-400 px-2 py-0.5 rounded">{tech.category}</span>
+              <div key={idx} className="hover:bg-[var(--bg-elevated)]/50 p-2 rounded-lg transition-colors">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-sky-300 font-semibold">{tech.name}</span>
+                  <span className="text-[11px] bg-[var(--bg-elevated)] border border-[var(--border-subtle)] text-slate-300 px-2 py-0.5 rounded shrink-0">{tech.category}</span>
                 </div>
-                <p className="text-[11px] text-gray-400 mt-1">{tech.desc}</p>
+                <p className="text-xs text-[var(--text-secondary)] mt-1">{tech.desc}</p>
               </div>
             ))}
           </div>
@@ -108,39 +108,35 @@ export default function TourTech() {
 
       {/* Security and RLS audit metrics */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        
-        {/* Metric 1 */}
-        <div className="rounded-xl border border-gray-800 bg-[#161b22]/40 p-4 text-center">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-center">
           <div className="text-2xl font-mono font-bold text-blue-400">&lt; 10ms</div>
-          <p className="text-xs text-gray-400 mt-1">Postgres RLS Query Latency</p>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">Postgres RLS Query Latency</p>
         </div>
         
-        {/* Metric 2 */}
-        <div className="rounded-xl border border-gray-800 bg-[#161b22]/40 p-4 text-center">
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-center">
           <div className="text-2xl font-mono font-bold text-emerald-400">50+</div>
-          <p className="text-xs text-gray-400 mt-1">Concurrent SFU Callers</p>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">Concurrent SFU Callers</p>
         </div>
 
-        {/* Metric 3 */}
-        <div className="rounded-xl border border-gray-800 bg-[#161b22]/40 p-4 text-center">
-          <div className="text-2xl font-mono font-bold text-purple-400">30/30</div>
-          <p className="text-xs text-gray-400 mt-1">Security Audit Checks Passed</p>
+        <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 text-center">
+          <div className="text-2xl font-mono font-bold text-sky-400">30/30</div>
+          <p className="text-xs text-[var(--text-secondary)] mt-1">Security Audit Checks Passed</p>
         </div>
-
       </div>
 
       {/* Security Pass Report */}
-      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-5">
-        <h4 className="text-sm font-semibold text-emerald-400 mb-3 flex items-center">
-          <ShieldCheck size={18} className="mr-2" /> Deployment Security Checklist (100% Passed)
+      <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 sm:p-5">
+        <h4 className="text-sm font-semibold text-emerald-400 mb-3 flex items-center gap-2">
+          <ShieldCheck size={18} className="shrink-0" />
+          <span>Deployment Security Checklist (100% Passed)</span>
         </h4>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
           {securityChecks.map((check, idx) => (
-            <div key={idx} className="flex items-start space-x-2">
-              <CheckCircle2 size={14} className="text-emerald-500 shrink-0 mt-0.5" />
+            <div key={idx} className="flex items-start gap-2">
+              <CheckCircle2 size={14} className="text-emerald-400 shrink-0 mt-0.5" />
               <div>
                 <span className="font-semibold text-white">{check.title}</span>
-                <p className="text-gray-400 mt-0.5">{check.desc}</p>
+                <p className="text-[var(--text-secondary)] mt-0.5">{check.desc}</p>
               </div>
             </div>
           ))}
@@ -148,19 +144,20 @@ export default function TourTech() {
       </div>
 
       {/* WebRTC Live Hardware Diagnostics Scanner */}
-      <div className="rounded-xl border border-gray-800 bg-[#161b22]/30 p-5 space-y-4">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center space-y-2 sm:space-y-0">
-          <div>
-            <h4 className="text-sm font-bold text-white flex items-center">
-              <Cpu size={16} className="text-blue-400 mr-2 animate-pulse" /> WebRTC Live Hardware Diagnostics
+      <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-4 sm:p-5 space-y-4">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+          <div className="min-w-0">
+            <h4 className="text-sm font-semibold text-white flex items-center gap-2">
+              <Cpu size={16} className="text-blue-400 shrink-0" />
+              <span>WebRTC Live Hardware Diagnostics</span>
             </h4>
-            <p className="text-[11px] text-gray-400">Probes your browser capabilities to verify WebRTC calling and offline cache compatibility.</p>
+            <p className="text-xs text-[var(--text-secondary)] mt-0.5">Probes your browser capabilities to verify WebRTC calling and offline cache compatibility.</p>
           </div>
           
           <button
             onClick={runDiagnostics}
             disabled={diagnosticState === 'scanning'}
-            className="rounded-lg bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800/40 text-xs font-semibold px-4 py-2 text-white shadow transition-all duration-200 cursor-pointer"
+            className="w-full sm:w-auto min-h-10 shrink-0 rounded-xl bg-blue-600 hover:bg-blue-500 disabled:bg-blue-800/40 text-xs font-semibold px-4 py-2 text-white transition-colors cursor-pointer"
           >
             {diagnosticState === 'idle' && 'Run Diagnostics'}
             {diagnosticState === 'scanning' && 'Scanning Endpoints...'}
@@ -176,56 +173,56 @@ export default function TourTech() {
         )}
 
         {diagnosticState === 'done' && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5 animate-in fade-in duration-300 text-xs font-mono">
-            <div className="rounded-lg border border-gray-800 bg-[#0d1117]/60 p-3 flex items-center space-x-2.5">
-              <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
-              <div>
-                <span className="text-white block font-bold">WebRTC Engine</span>
-                <span className="text-[10px] text-gray-400">{diagnostics.webrtc ? 'SUPPORTED' : 'UNSUPPORTED'}</span>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3 animate-fade-in text-xs font-mono">
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 flex items-center gap-2.5">
+              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-white block font-semibold">WebRTC Engine</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">{diagnostics.webrtc ? 'SUPPORTED' : 'UNSUPPORTED'}</span>
               </div>
             </div>
 
-            <div className="rounded-lg border border-gray-800 bg-[#0d1117]/60 p-3 flex items-center space-x-2.5">
-              <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
-              <div>
-                <span className="text-white block font-bold">Screen Sharing</span>
-                <span className="text-[10px] text-gray-400">{diagnostics.screen ? 'SUPPORTED' : 'UNSUPPORTED'}</span>
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 flex items-center gap-2.5">
+              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-white block font-semibold">Screen Sharing</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">{diagnostics.screen ? 'SUPPORTED' : 'UNSUPPORTED'}</span>
               </div>
             </div>
 
-            <div className="rounded-lg border border-gray-800 bg-[#0d1117]/60 p-3 flex items-center space-x-2.5">
-              <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
-              <div>
-                <span className="text-white block font-bold">PWA Cache Storage</span>
-                <span className="text-[10px] text-gray-400">{diagnostics.cache ? 'SUPPORTED' : 'UNSUPPORTED'}</span>
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 flex items-center gap-2.5">
+              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-white block font-semibold">PWA Cache Storage</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">{diagnostics.cache ? 'SUPPORTED' : 'UNSUPPORTED'}</span>
               </div>
             </div>
 
-            <div className="rounded-lg border border-gray-800 bg-[#0d1117]/60 p-3 flex items-center space-x-2.5">
-              <div className="h-6 w-6 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-400 text-[10px] font-bold shrink-0">
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 flex items-center gap-2.5">
+              <div className="h-6 w-6 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-400 text-xs font-bold shrink-0">
                 {diagnostics.mics}
               </div>
-              <div>
-                <span className="text-white block font-bold">Microphones Detected</span>
-                <span className="text-[10px] text-gray-400">{diagnostics.mics > 0 ? 'Media Stream Active' : 'No Access or Not Found'}</span>
+              <div className="min-w-0">
+                <span className="text-white block font-semibold">Microphones Detected</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">{diagnostics.mics > 0 ? 'Media Stream Active' : 'No Access or Not Found'}</span>
               </div>
             </div>
 
-            <div className="rounded-lg border border-gray-800 bg-[#0d1117]/60 p-3 flex items-center space-x-2.5">
-              <div className="h-6 w-6 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-400 text-[10px] font-bold shrink-0">
+            <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 flex items-center gap-2.5">
+              <div className="h-6 w-6 rounded-full bg-blue-500/10 flex items-center justify-center text-blue-400 text-xs font-bold shrink-0">
                 {diagnostics.cams}
               </div>
-              <div>
-                <span className="text-white block font-bold">Cameras Detected</span>
-                <span className="text-[10px] text-gray-400">{diagnostics.cams > 0 ? 'Media Stream Active' : 'No Access or Not Found'}</span>
+              <div className="min-w-0">
+                <span className="text-white block font-semibold">Cameras Detected</span>
+                <span className="text-[11px] text-[var(--text-secondary)]">{diagnostics.cams > 0 ? 'Media Stream Active' : 'No Access or Not Found'}</span>
               </div>
             </div>
 
-            <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 flex items-center space-x-2.5">
-              <CheckCircle2 size={16} className="text-emerald-500 shrink-0" />
-              <div>
-                <span className="text-emerald-400 block font-bold">Diagnostic Status</span>
-                <span className="text-[10px] text-emerald-300">100% SECURE & OPERATIONAL</span>
+            <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/5 p-3 flex items-center gap-2.5">
+              <CheckCircle2 size={16} className="text-emerald-400 shrink-0" />
+              <div className="min-w-0">
+                <span className="text-emerald-400 block font-semibold">Diagnostic Status</span>
+                <span className="text-[11px] text-emerald-300">100% SECURE &amp; OPERATIONAL</span>
               </div>
             </div>
           </div>

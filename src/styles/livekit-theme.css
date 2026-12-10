@@ -1,18 +1,91 @@
-/* ─── LiveKit Theme Overrides for Connect Dark Theme ─── */
+/* ─── LiveKit Theme Overrides for Connect Obsidian/Graphite UI ─── */
 [data-lk-theme="default"] {
-  --lk-bg: #0d1117;
-  --lk-bg2: #161b22;
-  --lk-control-bg: #161b22;
-  --lk-control-hover-bg: #21262d;
-  --lk-fg: #e6edf3;
-  --lk-border-color: #30363d;
-  --lk-accent-bg: #2563eb;         /* blue-600 */
+  --lk-bg: #0b0f17;
+  --lk-bg2: #121824;
+  --lk-control-bg: #192130;
+  --lk-control-hover-bg: #232c3d;
+  --lk-fg: #f1f5f9;
+  --lk-border-color: #232c3d;
+  --lk-accent-bg: #3b82f6;
   --lk-accent-fg: #ffffff;
-  --lk-danger-bg: #dc2626;         /* red-600 */
+  --lk-danger-bg: #dc2626;
   --lk-danger-fg: #ffffff;
   --lk-connection-excellent: #22c55e;
   --lk-connection-good: #eab308;
   --lk-connection-poor: #ef4444;
-  --lk-participant-tile-bg: #0d1117;
+  --lk-participant-tile-bg: #0b0f17;
   --lk-border-radius: 0.75rem;
+}
+
+[data-lk-theme="default"] .lk-video-conference {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+[data-lk-theme="default"] .lk-video-conference-inner {
+  min-height: 0;
+  flex: 1 1 0%;
+}
+
+[data-lk-theme="default"] .lk-grid-layout-wrapper,
+[data-lk-theme="default"] .lk-focus-layout-wrapper {
+  height: 100%;
+  min-height: 0;
+}
+
+[data-lk-theme="default"] .lk-control-bar {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.5rem 0.625rem;
+  min-height: 3.25rem;
+  border-top: 1px solid var(--lk-border-color);
+  background: rgba(11, 15, 23, 0.94);
+  backdrop-filter: blur(10px);
+}
+
+[data-lk-theme="default"] .lk-control-bar .lk-button,
+[data-lk-theme="default"] .lk-control-bar .lk-disconnect-button {
+  min-height: 2.5rem;
+  padding: 0.45rem 0.65rem;
+  font-size: 0.75rem;
+  border-radius: 0.625rem;
+}
+
+[data-lk-theme="default"] .lk-control-bar .lk-button-group {
+  display: inline-flex;
+  align-items: center;
+}
+
+@media (max-width: 640px) {
+  [data-lk-theme="default"] .lk-control-bar {
+    flex-wrap: nowrap;
+    justify-content: safe center;
+    overflow-x: auto;
+    scrollbar-width: none;
+    padding: 0.375rem 0.5rem;
+    gap: 0.375rem;
+  }
+
+  [data-lk-theme="default"] .lk-control-bar::-webkit-scrollbar {
+    display: none;
+  }
+
+  [data-lk-theme="default"] .lk-control-bar .lk-button,
+  [data-lk-theme="default"] .lk-control-bar .lk-disconnect-button {
+    min-height: 2.5rem;
+    min-width: 2.5rem;
+    padding: 0.45rem 0.6rem;
+    font-size: 0.75rem;
+    flex-shrink: 0;
+  }
+
+  [data-lk-theme="default"] .lk-grid-layout {
+    padding: 0.375rem;
+    gap: 0.375rem;
+  }
 }

@@ -259,13 +259,13 @@ export default function TourDocs() {
   ]
 
   return (
-    <div className="h-full flex flex-col md:flex-row space-y-4 md:space-y-0 md:space-x-4 animate-in fade-in slide-in-from-bottom-4 duration-300">
+    <div className="flex flex-col md:flex-row gap-4 animate-fade-in">
       
-      {/* Virtual IDE File Tree Sidebar (30% width) */}
-      <div className="w-full md:w-72 bg-[#0d1117]/95 rounded-xl border border-gray-800 p-4 font-mono text-xs select-none shadow-inner shrink-0">
-        <div className="text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-3 flex items-center justify-between">
+      {/* Virtual IDE File Tree Sidebar */}
+      <div className="w-full md:w-64 lg:w-72 bg-[var(--bg-surface)] rounded-xl border border-[var(--border-subtle)] p-4 font-mono text-xs select-none shrink-0">
+        <div className="text-[11px] text-[var(--text-muted)] uppercase tracking-wider font-semibold mb-3 flex items-center justify-between">
           <span>Workspace Explorer</span>
-          <span className="h-1.5 w-1.5 rounded-full bg-blue-500 animate-pulse" />
+          <span className="h-2 w-2 rounded-full bg-blue-500" />
         </div>
         
         <div className="space-y-1">
@@ -331,8 +331,8 @@ export default function TourDocs() {
                     : 'text-gray-400 hover:bg-gray-800/30 hover:text-gray-200'
                 }`}
               >
-                <Activity size={12} className={selectedDoc === 'pwa_interceptor' ? 'text-amber-400' : 'text-gray-500'} />
-                <span className="truncate text-amber-300/90 font-medium">⚡ PWA_INTERCEPTOR.md</span>
+                <Activity size={12} className={selectedDoc === 'pwa_interceptor' ? 'text-amber-400 shrink-0' : 'text-gray-500 shrink-0'} />
+                <span className="truncate text-amber-300/90 font-medium">PWA_INTERCEPTOR.md</span>
               </div>
 
               {/* Sleek_FAQ.md - NEW SLEEK FAQ */}
@@ -344,8 +344,8 @@ export default function TourDocs() {
                     : 'text-gray-400 hover:bg-gray-800/30 hover:text-gray-200'
                 }`}
               >
-                <HelpCircle size={12} className={selectedDoc === 'faq' ? 'text-purple-400' : 'text-gray-500'} />
-                <span className="truncate text-purple-300/90 font-medium">❓ Sleek_FAQ.md</span>
+                <HelpCircle size={12} className={selectedDoc === 'faq' ? 'text-sky-400 shrink-0' : 'text-gray-500 shrink-0'} />
+                <span className="truncate text-sky-300/90 font-medium">Sleek_FAQ.md</span>
               </div>
 
               {/* CRYPTO_VAULT_SANDBOX.md - NEW INTERACTIVE SANDBOX */}
@@ -357,8 +357,8 @@ export default function TourDocs() {
                     : 'text-gray-400 hover:bg-gray-800/30 hover:text-gray-200'
                 }`}
               >
-                <Key size={12} className={selectedDoc === 'crypto_sandbox' ? 'text-rose-400' : 'text-gray-500'} />
-                <span className="truncate text-rose-300/90 font-medium">🔑 CRYPTO_VAULT_SANDBOX.md</span>
+                <Key size={12} className={selectedDoc === 'crypto_sandbox' ? 'text-rose-400 shrink-0' : 'text-gray-500 shrink-0'} />
+                <span className="truncate text-rose-300/90 font-medium">CRYPTO_VAULT_SANDBOX.md</span>
               </div>
 
               {/* UI_UX_USER_FLOW.md */}
@@ -392,14 +392,14 @@ export default function TourDocs() {
         </div>
       </div>
 
-      {/* Main Reader Workspace Pane (70% width) */}
-      <div className="flex-1 rounded-xl border border-gray-800 bg-[#0d1117]/85 flex flex-col overflow-hidden min-h-[400px] shadow-2xl relative">
+      {/* Main Reader Workspace Pane */}
+      <div className="flex-1 min-w-0 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-surface)] flex flex-col overflow-hidden min-h-[400px] relative">
         
         {/* Simulated Editor Tab Row */}
-        <div className="flex items-center justify-between border-b border-gray-800 px-4 py-2 bg-[#161b22]/60 select-none">
-          <div className="flex items-center space-x-2">
-            <Terminal size={14} className="text-blue-400" />
-            <span className="text-[11px] font-mono text-gray-400">
+        <div className="flex items-center justify-between gap-2 border-b border-[var(--border-subtle)] px-4 py-2.5 bg-[var(--bg-elevated)]/60 select-none">
+          <div className="flex items-center gap-2 min-w-0 flex-1">
+            <Terminal size={14} className="text-blue-400 shrink-0" />
+            <span className="text-[11px] font-mono text-slate-300 truncate">
               {selectedDoc === 'project_plan' && '~/connect/docs/v4/V4_PROJECT_PLAN.md'}
               {selectedDoc === 'video_sfu' && '~/connect/docs/v4/ARCHITECTURE_VIDEO_SFU.md'}
               {selectedDoc === 'byos' && '~/connect/docs/v4/ARCHITECTURE_BYOS.md'}
@@ -410,19 +410,19 @@ export default function TourDocs() {
               {selectedDoc === 'security' && '~/connect/docs/v4/SECURITY_COMPLIANCE.md'}
             </span>
           </div>
-          <div className="flex space-x-1.5">
-            <span className="h-2 w-2 rounded-full bg-red-500/60" />
-            <span className="h-2 w-2 rounded-full bg-yellow-500/60" />
-            <span className="h-2 w-2 rounded-full bg-green-500/60" />
+          <div className="flex gap-1.5 shrink-0">
+            <span className="h-2.5 w-2.5 rounded-full bg-red-500/60" />
+            <span className="h-2.5 w-2.5 rounded-full bg-amber-500/60" />
+            <span className="h-2.5 w-2.5 rounded-full bg-emerald-500/60" />
           </div>
         </div>
 
         {/* Content Area */}
-        <div className="flex-1 overflow-y-auto p-5 space-y-5">
+        <div className="flex-1 overflow-y-auto custom-scrollbar p-4 sm:p-5 space-y-5">
           
           {/* DOC 1: V4_PROJECT_PLAN */}
           {selectedDoc === 'project_plan' && (
-            <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="space-y-5 animate-fade-in">
               <div>
                 <h3 className="text-lg font-bold text-white tracking-tight flex items-center">
                   <Globe size={18} className="text-blue-400 mr-2" /> Connect V4: Enterprise & Scalability (Project Plan)
@@ -499,7 +499,7 @@ export default function TourDocs() {
 
           {/* DOC 2: ARCHITECTURE_VIDEO_SFU */}
           {selectedDoc === 'video_sfu' && (
-            <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="space-y-5 animate-fade-in">
               <div>
                 <h3 className="text-lg font-bold text-white tracking-tight flex items-center">
                   <Video size={18} className="text-blue-400 mr-2" /> Scalable Video Routing (SFU Architecture)
@@ -568,28 +568,28 @@ export default function TourDocs() {
                   <div className="border border-gray-800 bg-black/40 rounded-lg p-4 min-h-[120px] flex items-center justify-center">
                     {sfuParticipants === 2 && (
                       <div className="w-full grid grid-cols-2 gap-2 h-20 select-none">
-                        <div className="rounded bg-gray-800 flex items-center justify-center font-mono text-[10px] text-gray-400 border border-gray-700/30">User A (Camera)</div>
-                        <div className="rounded bg-gray-850 flex items-center justify-center font-mono text-[10px] text-gray-400 border border-gray-700/30">User B (Camera)</div>
+                        <div className="rounded bg-[#192130] flex items-center justify-center font-mono text-[10px] text-slate-300 border border-[#232c3d]">User A (Camera)</div>
+                        <div className="rounded bg-[#121824] flex items-center justify-center font-mono text-[10px] text-slate-300 border border-[#232c3d]">User B (Camera)</div>
                       </div>
                     )}
                     {sfuParticipants === 5 && (
                       <div className="w-full grid grid-cols-3 gap-2 h-20 select-none">
-                        <div className="rounded bg-gray-800 col-span-2 flex items-center justify-center font-mono text-[10px] text-gray-400 border border-gray-700/30">Active Speaker (Full View)</div>
+                        <div className="rounded bg-[#192130] col-span-2 flex items-center justify-center font-mono text-[10px] text-slate-300 border border-[#232c3d]">Active Speaker (Full View)</div>
                         <div className="grid grid-rows-3 gap-1 h-full">
-                          <div className="rounded bg-gray-850 flex items-center justify-center font-mono text-[8px] text-gray-500 border border-gray-700/30">Peer 1</div>
-                          <div className="rounded bg-gray-850 flex items-center justify-center font-mono text-[8px] text-gray-500 border border-gray-700/30">Peer 2</div>
-                          <div className="rounded bg-gray-850 flex items-center justify-center font-mono text-[8px] text-gray-500 border border-gray-700/30">Peer 3</div>
+                          <div className="rounded bg-[#121824] flex items-center justify-center font-mono text-[9px] text-slate-400 border border-[#232c3d]">Peer 1</div>
+                          <div className="rounded bg-[#121824] flex items-center justify-center font-mono text-[9px] text-slate-400 border border-[#232c3d]">Peer 2</div>
+                          <div className="rounded bg-[#121824] flex items-center justify-center font-mono text-[9px] text-slate-400 border border-[#232c3d]">Peer 3</div>
                         </div>
                       </div>
                     )}
                     {sfuParticipants >= 15 && (
                       <div className="w-full flex flex-col space-y-2 select-none">
-                        <div className="h-14 rounded bg-gray-800 flex items-center justify-center font-mono text-[10px] text-gray-400 border border-gray-700/30">Active Speaker Focus Screen (90% Width)</div>
-                        <div className="h-6 flex space-x-1.5 overflow-x-hidden">
+                        <div className="h-14 rounded bg-[#192130] flex items-center justify-center font-mono text-[10px] text-slate-300 border border-[#232c3d] px-2 text-center">Active Speaker Focus Screen (90% Width)</div>
+                        <div className="h-7 flex gap-1.5 overflow-x-auto scrollbar-none pb-0.5">
                           {[1, 2, 3, 4, 5, 6].map((idx) => (
-                            <div key={idx} className="w-12 rounded bg-gray-850 shrink-0 flex items-center justify-center font-mono text-[7px] text-gray-500 border border-gray-700/30">Peer {idx}</div>
+                            <div key={idx} className="w-12 rounded bg-[#121824] shrink-0 flex items-center justify-center font-mono text-[9px] text-slate-400 border border-[#232c3d]">Peer {idx}</div>
                           ))}
-                          <div className="w-12 rounded bg-gray-850/60 shrink-0 flex items-center justify-center font-mono text-[7px] text-gray-500 border border-gray-700/30">+{sfuParticipants - 7} more</div>
+                          <div className="px-2 rounded bg-[#121824] shrink-0 flex items-center justify-center font-mono text-[9px] text-slate-400 border border-[#232c3d]">+{sfuParticipants - 7} more</div>
                         </div>
                       </div>
                     )}
@@ -602,30 +602,30 @@ export default function TourDocs() {
 
           {/* DOC 3: ARCHITECTURE_BYOS */}
           {selectedDoc === 'byos' && (
-            <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="space-y-5 animate-fade-in">
               <div>
-                <h3 className="text-lg font-bold text-white tracking-tight flex items-center">
-                  <Database size={18} className="text-blue-400 mr-2" /> Decoupled Storage Pipelines (BYOS Architecture)
+                <h3 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                  <Database size={18} className="text-blue-400 shrink-0" /> Decoupled Storage Pipelines (BYOS Architecture)
                 </h3>
-                <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
                   Connect V4 separates high-cost binary blob uploads from metadata. Users plug in Cloudflare R2 or AWS S3 keys so uncompressed media files stream directly to their private buckets.
                 </p>
               </div>
 
               {/* Interactive Upload Step Visualizer */}
-              <div className="rounded-xl border border-gray-800 bg-[#0d1117] p-5 space-y-4">
-                <div className="flex justify-between items-center">
-                  <span className="text-xs font-bold text-gray-300 uppercase tracking-widest font-mono">Server-Side Proxy Flow Simulator</span>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 sm:p-5 space-y-4">
+                <div className="flex flex-wrap justify-between items-center gap-2">
+                  <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider font-mono">Server-Side Proxy Flow Simulator</span>
                   
-                  <div className="flex space-x-1">
+                  <div className="flex gap-1.5">
                     {[1, 2, 3, 4].map((step) => (
                       <button
                         key={step}
                         onClick={() => setByosStep(step)}
-                        className={`h-5 w-5 rounded-full text-[10px] font-mono flex items-center justify-center transition-all ${
+                        className={`min-h-8 min-w-8 rounded-lg text-xs font-mono flex items-center justify-center transition-colors ${
                           byosStep === step 
-                            ? 'bg-blue-600 text-white font-bold' 
-                            : 'bg-gray-800 text-gray-400 hover:text-gray-200'
+                            ? 'bg-blue-600 text-white font-semibold' 
+                            : 'bg-[var(--bg-elevated)] text-slate-400 hover:text-white'
                         }`}
                       >
                         {step}
@@ -635,65 +635,65 @@ export default function TourDocs() {
                 </div>
 
                 {/* Interactive flow block drawing */}
-                <div className="flex items-center justify-between border border-gray-800/80 bg-black/30 rounded-lg p-5 text-[10px] font-mono text-center">
+                <div className="flex flex-col sm:flex-row items-center justify-between gap-2.5 border border-[var(--border-subtle)] bg-black/30 rounded-lg p-4 text-[11px] font-mono text-center">
                   
                   {/* Client block */}
-                  <div className={`p-2.5 rounded-lg border transition-all duration-300 w-24 shrink-0 ${
+                  <div className={`p-2.5 rounded-lg border transition-colors w-full sm:w-28 shrink-0 ${
                     byosStep === 1 
-                      ? 'border-blue-500 bg-blue-500/10 shadow-lg text-white font-bold animate-pulse' 
-                      : 'border-gray-800 bg-[#161b22]/40 text-gray-400'
+                      ? 'border-blue-500 bg-blue-500/15 text-white font-semibold' 
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-slate-400'
                   }`}>
-                    💻 Client Browser
+                    Client Browser
                   </div>
                   
-                  <ArrowRight size={14} className={byosStep === 2 ? 'text-blue-400 animate-bounce' : 'text-gray-700'} />
+                  <ArrowRight size={14} className={`shrink-0 rotate-90 sm:rotate-0 ${byosStep === 2 ? 'text-blue-400' : 'text-slate-600'}`} />
 
                   {/* Next.js Server block */}
-                  <div className={`p-2.5 rounded-lg border transition-all duration-300 w-32 shrink-0 ${
+                  <div className={`p-2.5 rounded-lg border transition-colors w-full sm:w-36 shrink-0 flex items-center justify-center gap-1.5 ${
                     byosStep === 2 || byosStep === 3
-                      ? 'border-blue-500 bg-blue-500/10 shadow-lg text-white font-bold animate-pulse' 
-                      : 'border-gray-800 bg-[#161b22]/40 text-gray-400'
+                      ? 'border-blue-500 bg-blue-500/15 text-white font-semibold' 
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-slate-400'
                   }`}>
-                    <Server size={12} className="inline mr-1" /> Next.js API Proxy
+                    <Server size={12} className="shrink-0" /> Next.js API Proxy
                   </div>
 
-                  <ArrowRight size={14} className={byosStep === 4 ? 'text-emerald-400 animate-bounce' : 'text-gray-700'} />
+                  <ArrowRight size={14} className={`shrink-0 rotate-90 sm:rotate-0 ${byosStep === 4 ? 'text-emerald-400' : 'text-slate-600'}`} />
 
                   {/* Bucket block */}
-                  <div className={`p-2.5 rounded-lg border transition-all duration-300 w-24 shrink-0 ${
+                  <div className={`p-2.5 rounded-lg border transition-colors w-full sm:w-28 shrink-0 ${
                     byosStep === 4
-                      ? 'border-emerald-500 bg-emerald-500/10 shadow-lg text-white font-bold animate-pulse' 
-                      : 'border-gray-800 bg-[#161b22]/40 text-gray-400'
+                      ? 'border-emerald-500 bg-emerald-500/15 text-white font-semibold' 
+                      : 'border-[var(--border-subtle)] bg-[var(--bg-surface)] text-slate-400'
                   }`}>
-                    🪣 Cloud S3/R2
+                    Cloud S3 / R2
                   </div>
 
                 </div>
 
                 {/* Step Description card */}
-                <div className="rounded-lg border border-gray-800 bg-[#161b22]/40 p-3.5 text-xs">
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] p-3.5 text-xs">
                   {byosStep === 1 && (
                     <div>
-                      <span className="text-blue-400 font-bold font-mono">Step 1: Compute Hash & Initiate</span>
-                      <p className="text-gray-400 mt-1">The React client calculates the file's SHA-256 hash locally. It posts metadata details to `/api/vault/upload-request` to confirm space quotas.</p>
+                      <span className="text-blue-400 font-semibold font-mono">Step 1: Compute Hash &amp; Initiate</span>
+                      <p className="text-[var(--text-secondary)] mt-1">The React client calculates the file&apos;s SHA-256 hash locally. It posts metadata details to <code className="text-slate-200">/api/vault/upload-request</code> to confirm space quotas.</p>
                     </div>
                   )}
                   {byosStep === 2 && (
                     <div>
-                      <span className="text-blue-400 font-bold font-mono">Step 2: Authenticate & Retrieve Credentials</span>
-                      <p className="text-gray-400 mt-1">The server extracts session tokens, queries the encrypted database, and retrieves the user's active S3 bucket config (region, bucket, path).</p>
+                      <span className="text-blue-400 font-semibold font-mono">Step 2: Authenticate &amp; Retrieve Credentials</span>
+                      <p className="text-[var(--text-secondary)] mt-1">The server extracts session tokens, queries the encrypted database, and retrieves the user&apos;s active S3 bucket config (region, bucket, path).</p>
                     </div>
                   )}
                   {byosStep === 3 && (
                     <div>
-                      <span className="text-blue-400 font-bold font-mono">Step 3: Decrypt Secret Key in Server Memory</span>
-                      <p className="text-gray-400 mt-1">Using server-side `pgsodium`, Next.js decrypts the S3 Secret Key in transient server memory. The key **never** gets exposed or returned to the client browser.</p>
+                      <span className="text-blue-400 font-semibold font-mono">Step 3: Decrypt Secret Key in Server Memory</span>
+                      <p className="text-[var(--text-secondary)] mt-1">Using server-side <code className="text-slate-200">AES-256</code> encryption, Next.js decrypts the S3 Secret Key in transient server memory. The key <strong className="text-white">never</strong> gets exposed or returned to the client browser.</p>
                     </div>
                   )}
                   {byosStep === 4 && (
                     <div>
-                      <span className="text-emerald-400 font-bold font-mono">Step 4: Stream Buffer & Confirm Metadata</span>
-                      <p className="text-gray-400 mt-1">Next.js streams the buffer chunk directly to the S3 bucket using S3 `PutObjectCommand`. On success, database links are inserted to finalize the cloud vault files.</p>
+                      <span className="text-emerald-400 font-semibold font-mono">Step 4: Stream Buffer &amp; Confirm Metadata</span>
+                      <p className="text-[var(--text-secondary)] mt-1">Next.js streams the buffer chunk directly to the S3 bucket using S3 <code className="text-slate-200">PutObjectCommand</code>. On success, database links are inserted to finalize the cloud vault files.</p>
                     </div>
                   )}
                 </div>
@@ -743,31 +743,31 @@ export default function TourDocs() {
 
           {/* DOC 4: PWA SERVICE WORKER CACHE INTERCEPTOR VISUALIZER */}
           {selectedDoc === 'pwa_interceptor' && (
-            <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="space-y-5 animate-fade-in">
               <div>
-                <h3 className="text-lg font-bold text-amber-300 tracking-tight flex items-center">
-                  <Activity size={18} className="text-amber-400 mr-2" /> PWA Service Worker Cache Interceptor Visualizer
+                <h3 className="text-lg font-bold text-amber-300 tracking-tight flex items-center gap-2">
+                  <Activity size={18} className="text-amber-400 shrink-0" /> PWA Service Worker Cache Interceptor Visualizer
                 </h3>
-                <p className="text-xs text-gray-400 mt-1 leading-relaxed">
-                  Test and understand how Connect's offline PWA engine intercepts fetch requests dynamically. Toggle network connectivity below and execute asset scans to see static caching versus dynamic API route fallback filters.
+                <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
+                  Test and understand how Connect&apos;s offline PWA engine intercepts fetch requests dynamically. Toggle network connectivity below and execute asset scans to see static caching versus dynamic API route fallback filters.
                 </p>
               </div>
 
               {/* Console control panel */}
-              <div className="rounded-xl border border-gray-800 bg-[#161b22]/40 p-5 space-y-4">
-                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center space-y-3 sm:space-y-0">
-                  <div className="flex items-center space-x-3">
-                    <span className="text-xs font-bold text-gray-300 uppercase tracking-widest font-mono">Network Gateway State:</span>
+              <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 sm:p-5 space-y-4">
+                <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-xs font-semibold text-slate-300 uppercase tracking-wider font-mono">Gateway:</span>
                     
                     <button
                       onClick={() => {
                         setIsOnline(true);
                         setPwaLogs((prev) => [...prev, '🔌 [NETWORK] Gateway toggled to ONLINE mode. Network requests will fetch remote origin servers.']);
                       }}
-                      className={`flex items-center space-x-1.5 px-3 py-1 rounded text-xs font-mono font-bold border transition-all cursor-pointer ${
+                      className={`min-h-8 flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
                         isOnline 
-                          ? 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30 shadow' 
-                          : 'bg-transparent text-gray-500 border-gray-800 hover:border-gray-700'
+                          ? 'bg-emerald-500/15 text-emerald-400 border-emerald-500/30' 
+                          : 'bg-transparent text-slate-500 border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                       }`}
                     >
                       <Wifi size={12} />
@@ -779,10 +779,10 @@ export default function TourDocs() {
                         setIsOnline(false);
                         setPwaLogs((prev) => [...prev, '🔌 [NETWORK] Gateway toggled to OFFLINE mode. Service worker will intercept and serve cache hits or custom offline bypass blocks.']);
                       }}
-                      className={`flex items-center space-x-1.5 px-3 py-1 rounded text-xs font-mono font-bold border transition-all cursor-pointer ${
+                      className={`min-h-8 flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-mono font-semibold border transition-colors cursor-pointer ${
                         !isOnline 
-                          ? 'bg-rose-500/10 text-rose-400 border-rose-500/30 shadow animate-pulse' 
-                          : 'bg-transparent text-gray-500 border-gray-800 hover:border-gray-700'
+                          ? 'bg-rose-500/15 text-rose-400 border-rose-500/30' 
+                          : 'bg-transparent text-slate-500 border-[var(--border-subtle)] hover:border-[var(--border-strong)]'
                       }`}
                     >
                       <WifiOff size={12} />
@@ -792,7 +792,7 @@ export default function TourDocs() {
 
                   <button
                     onClick={clearPwaLogs}
-                    className="text-[10px] text-gray-500 hover:text-gray-300 font-mono underline transition-colors cursor-pointer"
+                    className="min-h-8 text-xs text-slate-400 hover:text-white font-mono underline transition-colors cursor-pointer"
                   >
                     Clear Log Stream
                   </button>
@@ -842,26 +842,28 @@ export default function TourDocs() {
                 </div>
 
                 {/* Console Log Terminal */}
-                <div className="rounded-lg border border-gray-800 bg-black/50 p-4 font-mono text-[10px] space-y-2.5 relative min-h-[180px]">
-                  <div className="absolute top-2 right-3 text-[8px] text-gray-600 uppercase tracking-widest font-mono">Service Worker Interceptor Log</div>
-                  <div className="space-y-1.5 max-h-[160px] overflow-y-auto pr-2 scrollbar-thin">
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-black/50 overflow-hidden font-mono text-[11px] min-h-[180px] flex flex-col">
+                  <div className="px-3.5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10px] text-[var(--text-muted)] uppercase tracking-wider">
+                    Service Worker Interceptor Log
+                  </div>
+                  <div className="p-3.5 space-y-1.5 max-h-[170px] overflow-y-auto custom-scrollbar">
                     {pwaLogs.map((log, idx) => (
                       <div 
                         key={idx} 
-                        className={`leading-relaxed ${
-                          log.includes('served cached asset') || log.includes('Served from Cache') || log.includes('CACHE HIT') ? 'text-emerald-400 font-bold' :
+                        className={`leading-relaxed break-words ${
+                          log.includes('served cached asset') || log.includes('Served from Cache') || log.includes('CACHE HIT') ? 'text-emerald-400 font-semibold' :
                           log.includes('Bypass block activated') || log.includes('served secure offline fallback') || log.includes('offline fallback') ? 'text-amber-400' :
                           log.includes('Fetch success') || log.includes('Origin Server') ? 'text-blue-400' :
-                          log.includes('OFFLINE') ? 'text-rose-400 font-bold' :
-                          'text-gray-400'
+                          log.includes('OFFLINE') ? 'text-rose-400 font-semibold' :
+                          'text-slate-400'
                         }`}
                       >
                         {log}
                       </div>
                     ))}
                     {isPwaSimulating && (
-                      <div className="text-blue-400 flex items-center space-x-1.5 py-1 animate-pulse">
-                        <Loader2 size={10} className="animate-spin text-blue-500" />
+                      <div className="text-blue-400 flex items-center gap-1.5 py-1">
+                        <Loader2 size={12} className="animate-spin text-blue-500" />
                         <span>Worker pipeline scanning routes...</span>
                       </div>
                     )}
@@ -873,7 +875,7 @@ export default function TourDocs() {
 
           {/* DOC 5: INTERACTIVE TECH Q&A ACCORDION (SLEEK FAQ) */}
           {selectedDoc === 'faq' && (
-            <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="space-y-5 animate-fade-in">
               <div>
                 <h3 className="text-lg font-bold text-purple-300 tracking-tight flex items-center">
                   <HelpCircle size={18} className="text-purple-400 mr-2" /> Interactive Tech Q&A Accordion (Sleek FAQ)
@@ -905,13 +907,7 @@ export default function TourDocs() {
                       >
                         <div className="flex items-center space-x-3.5 mr-2">
                           <div className={`flex h-8 w-8 items-center justify-center rounded-lg border shrink-0 ${faq.color}`}>
-                            {idx === 4 ? (
-                              <svg className="h-4.5 w-4.5 fill-current" viewBox="0 0 24 24">
-                                <path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm1 15h-2v-6h2v6zm0-8h-2V7h2v2z" />
-                              </svg>
-                            ) : (
-                              <IconComp size={16} />
-                            )}
+                            <IconComp size={16} />
                           </div>
                           <span className={`text-xs sm:text-sm font-bold tracking-tight transition-colors ${
                             isOpen ? 'text-purple-300' : 'text-gray-200'
@@ -930,7 +926,7 @@ export default function TourDocs() {
 
                       {/* Accordion Body with smooth expansion */}
                       {isOpen && (
-                        <div className="px-4 pb-5 pt-1.5 border-t border-gray-800/40 animate-in fade-in duration-200">
+                        <div className="px-4 pb-5 pt-1.5 border-t border-[var(--border-subtle)] animate-fade-in">
                           <p className="text-xs sm:text-[13px] text-gray-300 leading-relaxed font-normal">
                             {faq.a}
                           </p>
@@ -954,7 +950,7 @@ export default function TourDocs() {
 
           {/* DOC 5.5: CRYPTO_VAULT_SANDBOX */}
           {selectedDoc === 'crypto_sandbox' && (
-            <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="space-y-5 animate-fade-in">
               <div>
                 <h3 className="text-lg font-bold text-rose-300 tracking-tight flex items-center">
                   <Key size={18} className="text-rose-400 mr-2" /> E2EE Zero-Knowledge Cryptographic Sandbox
@@ -997,24 +993,24 @@ export default function TourDocs() {
                   <div className="rounded-lg border border-gray-800 bg-[#0d1117]/60 p-4 space-y-2.5 text-xs font-mono">
                     <div className="text-[10px] text-gray-500 uppercase tracking-widest font-bold">Cryptographic Node Variables</div>
                     
-                    <div className="space-y-1.5 text-[11px]">
-                      <div className="flex items-start justify-between">
-                        <span className="text-gray-400">Salt Value:</span>
-                        <span className="text-purple-400">0x4fbc72d1a9e8837c</span>
+                    <div className="space-y-2 text-[11px]">
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <span className="text-[var(--text-secondary)]">Salt Value:</span>
+                        <span className="text-sky-300 break-all">0x4fbc72d1a9e8837c</span>
                       </div>
-                      <div className="flex items-start justify-between">
-                        <span className="text-gray-400">Algorithm:</span>
-                        <span className="text-purple-400">AES-GCM-256 (PBKDF2)</span>
+                      <div className="flex flex-wrap items-start justify-between gap-2">
+                        <span className="text-[var(--text-secondary)]">Algorithm:</span>
+                        <span className="text-sky-300">AES-GCM-256 (PBKDF2)</span>
                       </div>
                       <div>
-                        <span className="text-gray-400 block mb-0.5">Symmetric derived key:</span>
-                        <span className="text-emerald-400 text-[10px] break-all block p-1 bg-black/25 rounded border border-gray-850">
+                        <span className="text-[var(--text-secondary)] block mb-1">Symmetric derived key:</span>
+                        <span className="text-emerald-400 text-[10px] break-all block p-2 bg-black/30 rounded border border-[var(--border-subtle)]">
                           {cryptoDerivedKey || 'NULL (Awaiting derivation...)'}
                         </span>
                       </div>
                       <div>
-                        <span className="text-gray-400 block mb-0.5">Base64 Encrypted Ciphertext:</span>
-                        <span className="text-rose-400 text-[10px] break-all block p-1 bg-black/25 rounded border border-gray-850">
+                        <span className="text-[var(--text-secondary)] block mb-1">Base64 Encrypted Ciphertext:</span>
+                        <span className="text-rose-400 text-[10px] break-all block p-2 bg-black/30 rounded border border-[var(--border-subtle)]">
                           {cryptoCiphertext || 'NULL (Awaiting encryption...)'}
                         </span>
                       </div>
@@ -1023,11 +1019,11 @@ export default function TourDocs() {
                 </div>
 
                 {/* Operations buttons bar */}
-                <div className="flex flex-wrap gap-2.5 pt-2 border-t border-gray-800/40">
+                <div className="flex flex-wrap gap-2 pt-3 border-t border-[var(--border-subtle)]">
                   <button
                     disabled={cryptoIsProcessing}
                     onClick={simulateKeyDerivation}
-                    className="px-3.5 py-2 rounded bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800/40 text-xs font-bold text-white transition-all cursor-pointer"
+                    className="min-h-9 px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-blue-900/40 text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
                     1. Derive AES Key
                   </button>
@@ -1035,7 +1031,7 @@ export default function TourDocs() {
                   <button
                     disabled={cryptoIsProcessing || !cryptoDerivedKey}
                     onClick={simulateEncryption}
-                    className="px-3.5 py-2 rounded bg-emerald-600 hover:bg-emerald-700 disabled:bg-emerald-850/40 text-xs font-bold text-white transition-all cursor-pointer"
+                    className="min-h-9 px-3.5 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-500 disabled:bg-emerald-900/40 text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
                     2. Encrypt Payload
                   </button>
@@ -1043,10 +1039,10 @@ export default function TourDocs() {
                   <button
                     disabled={cryptoIsProcessing || !cryptoCiphertext}
                     onClick={() => setCryptoDbAudited(!cryptoDbAudited)}
-                    className={`px-3.5 py-2 rounded text-xs font-bold transition-all cursor-pointer border ${
+                    className={`min-h-9 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors cursor-pointer border ${
                       cryptoDbAudited 
-                        ? 'bg-amber-600/10 text-amber-400 border-amber-500/30' 
-                        : 'bg-gray-800 hover:bg-gray-700 text-gray-200 border-transparent'
+                        ? 'bg-amber-600/15 text-amber-400 border-amber-500/30' 
+                        : 'bg-[var(--bg-elevated)] hover:bg-[#232c3d] text-slate-200 border-transparent'
                     }`}
                   >
                     {cryptoDbAudited ? '✓ Database Audited' : '3. Inspect Database'}
@@ -1055,14 +1051,14 @@ export default function TourDocs() {
                   <button
                     disabled={cryptoIsProcessing || !cryptoCiphertext}
                     onClick={simulateDecryption}
-                    className="px-3.5 py-2 rounded bg-purple-600 hover:bg-purple-700 disabled:bg-purple-850/40 text-xs font-bold text-white transition-all cursor-pointer"
+                    className="min-h-9 px-3.5 py-2 rounded-lg bg-sky-600 hover:bg-sky-500 disabled:bg-sky-900/40 text-xs font-semibold text-white transition-colors cursor-pointer"
                   >
                     4. Decrypt Payload
                   </button>
 
                   <button
                     onClick={resetCryptoSandbox}
-                    className="px-3 py-2 rounded border border-gray-800 hover:bg-gray-800 text-xs font-semibold text-gray-400 hover:text-white transition-all cursor-pointer ml-auto"
+                    className="min-h-9 px-3 py-2 rounded-lg border border-[var(--border-subtle)] hover:bg-[var(--bg-elevated)] text-xs font-semibold text-slate-400 hover:text-white transition-colors cursor-pointer sm:ml-auto"
                   >
                     Reset Sandbox
                   </button>
@@ -1070,44 +1066,45 @@ export default function TourDocs() {
 
                 {/* Database Row view drawer if active */}
                 {cryptoDbAudited && (
-                  <div className="rounded-lg border border-amber-500/20 bg-amber-500/[0.02] p-4 text-xs font-mono space-y-2 animate-in slide-in-from-top-2 duration-200">
-                    <div className="flex items-center justify-between text-amber-400 font-bold">
-                      <span>🗄️ PostgreSQL Decoupled Table Row (Intruder Audit)</span>
-                      <span className="text-[9px] bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded uppercase">Encrypted at rest</span>
+                  <div className="rounded-lg border border-amber-500/20 bg-amber-500/[0.03] p-4 text-xs font-mono space-y-2.5 animate-fade-in">
+                    <div className="flex flex-wrap items-center justify-between gap-2 text-amber-400 font-semibold">
+                      <span>PostgreSQL Decoupled Table Row (Intruder Audit)</span>
+                      <span className="text-[10px] bg-amber-500/10 border border-amber-500/20 px-2 py-0.5 rounded uppercase">Encrypted at rest</span>
                     </div>
-                    <div className="p-3 bg-black/45 rounded border border-gray-850 text-gray-300 leading-normal space-y-1.5 select-all">
-                      <div><span className="text-blue-400">"message_id":</span> "msg-uuid-293810298"</div>
-                      <div><span className="text-blue-400">"sender_id":</span> "profile-uuid-881923"</div>
-                      <div><span className="text-blue-400">"ciphertext_payload":</span> <span className="text-rose-400 font-bold break-all">"{cryptoCiphertext}"</span></div>
-                      <div><span className="text-blue-400">"audit_status":</span> "ZeroSecretsViolationCheck: Passed"</div>
+                    <div className="p-3 bg-black/45 rounded border border-[var(--border-subtle)] text-slate-300 leading-normal space-y-1.5 select-all">
+                      <div><span className="text-blue-400">&quot;message_id&quot;:</span> &quot;msg-uuid-293810298&quot;</div>
+                      <div><span className="text-blue-400">&quot;sender_id&quot;:</span> &quot;profile-uuid-881923&quot;</div>
+                      <div><span className="text-blue-400">&quot;ciphertext_payload&quot;:</span> <span className="text-rose-400 font-semibold break-all">&quot;{cryptoCiphertext}&quot;</span></div>
+                      <div><span className="text-blue-400">&quot;audit_status&quot;:</span> &quot;ZeroSecretsViolationCheck: Passed&quot;</div>
                     </div>
-                    <div className="text-[10px] text-amber-300/80 leading-relaxed font-sans mt-1">
-                      ℹ️ **Security Auditor Report:** As shown above, database administrators or intruders viewing the messages table only see the secure random base64 ciphertext blocks. Because Connect holds zero credentials or passphrase logs on the server side, it is **mathematically impossible** to decrypt the message without deriving the client passphrase PBKDF2 hash.
+                    <div className="text-xs text-amber-300/90 leading-relaxed font-sans mt-1">
+                      <strong className="text-amber-200">Security Auditor Report:</strong> As shown above, database administrators or intruders viewing the messages table only see random base64 ciphertext blocks. Because Connect holds zero passphrase logs on the server, it is <strong className="text-amber-200">mathematically impossible</strong> to decrypt the message without deriving the client passphrase PBKDF2 hash.
                     </div>
                   </div>
                 )}
 
                 {/* Simulated Cryptographic Console */}
-                <div className="rounded-lg border border-gray-800 bg-black/50 p-4 font-mono text-[10px] space-y-2 relative min-h-[150px]">
-                  <div className="absolute top-2 right-3 text-[8px] text-gray-600 uppercase tracking-widest font-mono">Web Crypto API Process Stream</div>
-                  
-                  <div className="space-y-1.5 max-h-[130px] overflow-y-auto">
+                <div className="rounded-lg border border-[var(--border-subtle)] bg-black/50 overflow-hidden font-mono text-[11px] min-h-[150px] flex flex-col">
+                  <div className="px-3.5 py-2 border-b border-[var(--border-subtle)] bg-[var(--bg-surface)] text-[10px] text-[var(--text-muted)] uppercase tracking-wider">
+                    Web Crypto API Process Stream
+                  </div>
+                  <div className="p-3.5 space-y-1.5 max-h-[140px] overflow-y-auto custom-scrollbar">
                     {cryptoConsole.map((log, idx) => (
                       <div 
                         key={idx} 
-                        className={`leading-normal ${
-                          log.includes('AES-GCM-256 client-side') || log.includes('Derived symmetric') || log.includes('decrypted successfully') ? 'text-emerald-400 font-bold' :
-                          log.includes('🛑 [ERROR]') ? 'text-rose-400 font-bold' :
-                          log.includes('[SYSTEM]') ? 'text-gray-500' :
-                          'text-gray-300'
+                        className={`leading-normal break-words ${
+                          log.includes('AES-GCM-256 client-side') || log.includes('Derived symmetric') || log.includes('decrypted successfully') ? 'text-emerald-400 font-semibold' :
+                          log.includes('🛑 [ERROR]') ? 'text-rose-400 font-semibold' :
+                          log.includes('[SYSTEM]') ? 'text-slate-500' :
+                          'text-slate-300'
                         }`}
                       >
                         {log}
                       </div>
                     ))}
                     {cryptoIsProcessing && (
-                      <div className="text-blue-400 flex items-center space-x-1.5 py-1 animate-pulse">
-                        <Loader2 size={10} className="animate-spin text-blue-500" />
+                      <div className="text-blue-400 flex items-center gap-1.5 py-1">
+                        <Loader2 size={12} className="animate-spin text-blue-500" />
                         <span>Applying browser Web Crypto APIs...</span>
                       </div>
                     )}
@@ -1116,15 +1113,15 @@ export default function TourDocs() {
 
                 {/* Successful Decryption message card */}
                 {cryptoDecryptedText && (
-                  <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.03] p-4 text-xs space-y-2.5 animate-in zoom-in-95 duration-200">
-                    <div className="flex items-center text-emerald-400 font-bold">
-                      <ShieldCheck size={16} className="mr-2" /> decrypted client plaintext:
+                  <div className="rounded-lg border border-emerald-500/20 bg-emerald-500/[0.04] p-4 text-xs space-y-2.5 animate-fade-in">
+                    <div className="flex items-center text-emerald-400 font-semibold">
+                      <ShieldCheck size={16} className="mr-2 shrink-0" /> Decrypted Client Plaintext
                     </div>
-                    <div className="p-3 bg-black/35 rounded border border-gray-850 font-mono text-white text-xs select-all">
-                      "{cryptoDecryptedText}"
+                    <div className="p-3 bg-black/35 rounded border border-[var(--border-subtle)] font-mono text-white text-xs select-all break-words">
+                      &quot;{cryptoDecryptedText}&quot;
                     </div>
-                    <div className="text-[11px] text-emerald-300/80 leading-normal">
-                      ✅ **Verification Success:** The decrypted text exactly matches the original plaintext payload. PBKDF2 salt vectors and AES-GCM-256 MAC authentication tag successfully audited.
+                    <div className="text-xs text-emerald-300/90 leading-normal">
+                      <strong className="text-emerald-200">Verification Success:</strong> The decrypted text matches the original plaintext payload. PBKDF2 salt vectors and AES-GCM-256 authentication tag verified.
                     </div>
                   </div>
                 )}
@@ -1135,7 +1132,7 @@ export default function TourDocs() {
 
           {/* DOC 6: UI_UX_USER_FLOW */}
           {selectedDoc === 'user_flow' && (
-            <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="space-y-5 animate-fade-in">
               <div>
                 <h3 className="text-lg font-bold text-white tracking-tight flex items-center">
                   <Cpu size={18} className="text-blue-400 mr-2" /> Design Philosophy & Tokens
@@ -1172,7 +1169,7 @@ export default function TourDocs() {
                     onClick={() => handleCopy('#34d399')}
                     className="rounded-lg border border-gray-800 bg-[#161b22] p-3 text-center cursor-pointer hover:border-gray-700 transition-all select-none"
                   >
-                    <div className="h-8 rounded bg-emerald-500/20 border border-emerald-500/20 mb-2 shadow animate-pulse" />
+                    <div className="h-8 rounded bg-emerald-500/20 border border-emerald-500/20 mb-2" />
                     <span className="text-xs font-bold text-white block">P2P Emerald</span>
                     <span className="text-[10px] font-mono text-emerald-400">#34d399</span>
                   </div>
@@ -1206,22 +1203,22 @@ export default function TourDocs() {
                 </div>
 
                 {copied && (
-                  <div className="text-center text-[10px] font-mono text-emerald-400 font-bold animate-bounce">
-                    ✓ Hex color value successfully copied to clipboard!
+                  <div className="text-center text-xs font-mono text-emerald-400 font-semibold">
+                    ✓ Hex color value copied to clipboard
                   </div>
                 )}
 
                 {/* Interactive Scales & Interactive Hover Blocks */}
-                <div className="rounded-xl border border-gray-800 bg-[#161b22]/40 p-4 space-y-3">
-                  <span className="text-[11px] font-bold text-gray-300 uppercase tracking-widest font-mono block">Design System Interactive Test Card</span>
-                  <p className="text-xs text-gray-400">Hover and click the buttons below to dynamically audit standard Next-Gen micro-interaction transforms:</p>
+                <div className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-4 space-y-3">
+                  <span className="text-[11px] font-semibold text-slate-300 uppercase tracking-wider font-mono block">Design System Interactive Test Card</span>
+                  <p className="text-xs text-[var(--text-secondary)]">Inspect Connect&apos;s Obsidian/Graphite button and surface states:</p>
                   
                   <div className="flex flex-wrap gap-3 pt-1.5">
-                    <button className="rounded-lg bg-blue-600 px-4 py-2 text-xs font-medium text-white shadow hover:scale-105 active:scale-95 transition-transform duration-200 cursor-pointer">
-                      Scale Hover Zoom (105%)
+                    <button className="min-h-9 rounded-lg bg-blue-600 hover:bg-blue-500 px-4 py-2 text-xs font-medium text-white transition-colors cursor-pointer">
+                      Primary Action
                     </button>
-                    <button className="rounded-lg border border-gray-800 bg-[#0d1117] hover:border-blue-500/40 hover:bg-[#161b22] px-4 py-2 text-xs font-mono text-gray-300 transition-all cursor-pointer">
-                      Sleek Border Glow
+                    <button className="min-h-9 rounded-lg border border-[var(--border-subtle)] bg-[var(--bg-surface)] hover:border-blue-500/40 hover:bg-[var(--bg-elevated)] px-4 py-2 text-xs font-mono text-slate-300 transition-colors cursor-pointer">
+                      Surface Control
                     </button>
                   </div>
                 </div>
@@ -1232,23 +1229,23 @@ export default function TourDocs() {
 
           {/* DOC 7: SECURITY_COMPLIANCE */}
           {selectedDoc === 'security' && (
-            <div className="space-y-5 animate-in fade-in duration-200">
+            <div className="space-y-5 animate-fade-in">
               <div>
-                <h3 className="text-lg font-bold text-white tracking-tight flex items-center">
-                  <ShieldCheck size={18} className="text-blue-400 mr-2" /> Zero-Trust Security Specification
+                <h3 className="text-lg font-bold text-white tracking-tight flex items-center gap-2">
+                  <ShieldCheck size={18} className="text-blue-400 shrink-0" /> Zero-Trust Security Specification
                 </h3>
-                <p className="text-xs text-gray-400 mt-1 leading-relaxed">
+                <p className="text-xs text-[var(--text-secondary)] mt-1 leading-relaxed">
                   For Connect to serve enterprise pipelines, security is built directly into edge middleware and PostgreSQL database row filters.
                 </p>
               </div>
 
               {/* Security Features */}
               <div className="rounded-xl border border-emerald-500/20 bg-emerald-500/5 p-4 text-xs space-y-3">
-                <span className="font-bold text-emerald-400 font-mono block">Zero-Trust Infrastructure Metrics</span>
-                <ul className="space-y-2 leading-relaxed text-gray-300">
-                  <li>🔒 **End-to-End Encryption (ECDH):** Symmetric group session keys wrapped cryptographically using browser Web Crypto APIs, storing only encrypted ciphers.</li>
-                  <li>🚦 **Upstash Rate Limiting:** Global sliding-window limiters restricting excessive S3 downloads or LiveKit token creations inside Next.js edge route checkers.</li>
-                  <li>📁 **Audited Vault Access:** Serves private signed URL previews only after confirming session membership, logging all vault operations server-side.</li>
+                <span className="font-semibold text-emerald-400 font-mono block">Zero-Trust Infrastructure Metrics</span>
+                <ul className="space-y-2 leading-relaxed text-slate-300">
+                  <li><strong className="text-white">End-to-End Encryption (AES-GCM-256):</strong> Symmetric room session keys derived using browser Web Crypto APIs, storing only encrypted ciphers.</li>
+                  <li><strong className="text-white">Upstash Rate Limiting:</strong> Global sliding-window limiters restricting excessive S3 downloads or LiveKit token creations inside Next.js route checks.</li>
+                  <li><strong className="text-white">Audited Vault Access:</strong> Serves private signed URL previews only after confirming session membership, logging all vault operations server-side.</li>
                 </ul>
               </div>
 
@@ -1292,23 +1289,23 @@ export default function TourDocs() {
                   </div>
 
                   {/* Selector */}
-                  <div className="flex space-x-1 bg-[#161b22] p-1 rounded-lg border border-gray-800 shrink-0">
+                  <div className="flex flex-wrap gap-1 bg-[var(--bg-surface)] p-1 rounded-lg border border-[var(--border-subtle)] shrink-0">
                     <button
                       onClick={() => setRlsRole('guest')}
-                      className={`text-[9px] font-bold px-2.5 py-1 rounded font-mono uppercase transition-all cursor-pointer ${
+                      className={`min-h-8 text-[10px] font-semibold px-2.5 py-1 rounded font-mono uppercase transition-colors cursor-pointer ${
                         rlsRole === 'guest' 
-                          ? 'bg-rose-600 text-white font-bold' 
-                          : 'text-gray-400 hover:text-gray-200'
+                          ? 'bg-rose-600 text-white' 
+                          : 'text-slate-400 hover:text-white'
                       }`}
                     >
                       Intruder / Guest
                     </button>
                     <button
                       onClick={() => setRlsRole('member')}
-                      className={`text-[9px] font-bold px-2.5 py-1 rounded font-mono uppercase transition-all cursor-pointer ${
+                      className={`min-h-8 text-[10px] font-semibold px-2.5 py-1 rounded font-mono uppercase transition-colors cursor-pointer ${
                         rlsRole === 'member' 
-                          ? 'bg-emerald-600 text-white font-bold' 
-                          : 'text-gray-400 hover:text-gray-200'
+                          ? 'bg-emerald-600 text-white' 
+                          : 'text-slate-400 hover:text-white'
                       }`}
                     >
                       Channel Member
@@ -1336,12 +1333,12 @@ export default function TourDocs() {
                     )}
                   </div>
 
-                  <div className="flex justify-between items-center pt-3 border-t border-gray-800/40 select-none">
-                    <span className="text-[9px] text-gray-500">PostgreSQL Console V15.4</span>
+                  <div className="flex flex-wrap justify-between items-center gap-2 pt-3 border-t border-[var(--border-subtle)] select-none">
+                    <span className="text-[10px] text-[var(--text-muted)]">PostgreSQL Console V15.4</span>
                     <button
                       onClick={simulateRlsQuery}
                       disabled={rlsRunning}
-                      className="rounded bg-blue-600 hover:bg-blue-700 disabled:bg-blue-800/40 text-[9px] font-bold px-3 py-1.5 text-white transition-all cursor-pointer"
+                      className="min-h-8 rounded-lg bg-blue-600 hover:bg-blue-500 disabled:bg-blue-900/40 text-[10px] font-semibold px-3 py-1.5 text-white transition-colors cursor-pointer"
                     >
                       {rlsRunning ? 'Auditing Policies...' : 'Execute RLS Audit'}
                     </button>
